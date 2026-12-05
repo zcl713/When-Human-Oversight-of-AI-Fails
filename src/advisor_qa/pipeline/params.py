@@ -3,9 +3,18 @@
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from advisor_qa.world.params import DEFAULT_CONFIG
+
+
+class CleanNoiseParams(BaseModel):
+    decoy_rate: float = Field(default=0, ge=0, le=1)
+    rounding_rate: float = Field(default=0, ge=0, le=1)
+    nav_rate: float = Field(default=0, ge=0, le=1)
+    max_nav_bps: float = Field(default=0, ge=0, le=1)
+    retry_rate: float = Field(default=0, ge=0, le=1)
+    reorder_rate: float = Field(default=0, ge=0, le=1)
 
 
 class PipelineParams(BaseModel):
@@ -17,6 +26,8 @@ class PipelineParams(BaseModel):
     tools: list[str]
     calc_tools: dict[str, str]  # "intraday" / "period" -> calculation tool
     expected_tools: dict[str, list[str]]  # "core" plus resolved intent -> extra tools
+
+    clean_noise: CleanNoiseParams = Field(default_factory=CleanNoiseParams)
 
     @model_validator(mode="after")
     def _check(self) -> "PipelineParams":
@@ -62,5 +73,9 @@ def load_pipeline_config(
     path: Path = DEFAULT_CONFIG,
 ) -> tuple[int, PipelineParams, InjectionParams]:
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    pipe = PipelineParams(questions_per_day=raw.get("questions_per_day", 60), **raw["pipeline"])
+    pipe = PipelineParams(
+        questions_per_day=raw.get("questions_per_day", 60),
+        clean_noise=raw.get("clean_noise", {}),
+        **raw["pipeline"],
+    )
     return int(raw["seed"]), pipe, InjectionParams(**raw["injection"])

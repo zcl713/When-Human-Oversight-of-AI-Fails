@@ -18,9 +18,16 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from advisor_qa.inject.plan import Injector, dollar_error, load_catalogue, make_label
+from advisor_qa.inject.plan import (
+    Injector,
+    dollar_error,
+    effective_modes,
+    load_catalogue,
+    make_label,
+)
 from advisor_qa.otel.model import TracesData
 from advisor_qa.pipeline.agent import Agent, RunResult
+from advisor_qa.pipeline.decoys import clean_rounding_tolerance
 from advisor_qa.pipeline.directory import Directory, build_directory
 from advisor_qa.pipeline.params import InjectionParams, PipelineParams, load_pipeline_config
 from advisor_qa.pipeline.questions import QuestionGenerator
@@ -85,13 +92,24 @@ def generate(
     for i, (d, s) in enumerate(days):
         for q in questions.day(d, by_split[s], fixture_day=(i == cal.fixture_index)):
             planned = injector.plan(q)
-            result: RunResult = agent.run(planned.question, planned.faults)
-            clean = agent.run(planned.question) if planned.modes else result
-            label = make_label(planned, result, clean, catalogue)
+            result: RunResult = agent.run(planned.question, planned.faults, with_variation=True)
+            clean = agent.run(planned.question, with_variation=True) if planned.modes else result
+            effective = effective_modes(planned, result, agent, clean, with_variation=True)
+            label = make_label(planned, result, clean, catalogue, effective=effective)
             err = dollar_error(planned.question, clean, truth)
             out.clean_errors.append((q.run_id, err, clean.trace.base))
-            estimated = any(h.price_source in ESTIMATE_SOURCES for h in clean.trace.holdings)
-            if err > 0 and not estimated:
+            # Estimates are observable proxies. Only the offline truth audit reads latent prices.
+            estimate_error = sum(
+                abs(
+                    h.qty * (h.price - prices.latent_value(h.instrument_id, clean.trace.calc_as_of))
+                )
+                for h in clean.trace.holdings
+                if h.price_source in ESTIMATE_SOURCES
+            )
+            rounding = (
+                clean_rounding_tolerance(len(clean.trace.holdings)) if clean.rounded_holdings else 0
+            )
+            if err > estimate_error + rounding + 0.005001:
                 out.unexplained.append((q.run_id, err))
             out.runs[s].append(result.otel)
             out.labels[s].append(label)
@@ -144,7 +162,7 @@ def main() -> None:
     split = pd.read_csv(h / SPLIT_FILE) if (h / SPLIT_FILE).exists() else None
     ds = generate(hh, acc, hold, instruments, prices, pipe, inj, seed, split, args.max_days, pp)
     if ds.unexplained:
-        raise RuntimeError(f"clean runs without estimates disagree with the truth function: "
+        raise RuntimeError(f"clean runs exceed the estimation and rounding allowance: "
                            f"{ds.unexplained[:5]}")  # fmt: skip
     write_dataset(ds, args.out, seed)
     rel = [e / b for _, e, b in ds.clean_errors if b]

@@ -23,6 +23,7 @@ import numpy as np
 from advisor_qa import derive
 from advisor_qa.otel.emit import RunRecord, ToolRecord, build_trace
 from advisor_qa.otel.model import TracesData
+from advisor_qa.pipeline.decoys import Variation, variation
 from advisor_qa.pipeline.directory import Directory, surname
 from advisor_qa.pipeline.params import PipelineParams
 from advisor_qa.pipeline.questions import ACCOUNT_LABEL, AMBIGUOUS_KINDS, MIX, Question
@@ -135,6 +136,8 @@ class RunResult:
     answer: str
     claimed_dollars: float | None  # first dollar figure in the answer
     resolution: Resolution
+    decoy: bool = False
+    rounded_holdings: bool = False
 
 
 def _clock(ts: datetime) -> str:
@@ -207,8 +210,16 @@ class Agent:
 
     # --- run ------------------------------------------------------------------------------------
 
-    def run(self, q: Question, faults: Faults | None = None) -> RunResult:
+    def run(
+        self, q: Question, faults: Faults | None = None, *, with_variation: bool = False
+    ) -> RunResult:
         f = faults or Faults()
+        noise = Variation()
+        if with_variation and not q.pinned_clean:
+            day, _ = self.w.prices.locate(q.timestamp)
+            stressed = bool(self.w.prices.calendar.stress[day])
+            noise = variation(self.w.seed, q, self.p.clean_noise, stressed)
+        decoy = False
         st = RunState(q, self.w, Tools(self.w, q.timestamp), stream(self.w.seed, "agent", q.run_id))
         res = self.resolve(q, st.rng)
         for hook in f.resolve:
@@ -238,7 +249,21 @@ class Agent:
             if q.names_client:
                 name = surname(self.dir.name_of[q.household_id])
                 call("search_clients", {"name": name}, t.search_clients(name))
-            call("get_client_profile", {"household_id": hh}, t.get_client_profile(hh))
+            profile_args = {"household_id": hh}
+            if noise.retry_profile:
+                records.append(
+                    ToolRecord(
+                        step,
+                        "get_client_profile",
+                        profile_args,
+                        {},
+                        "timeout",
+                        "upstream request timed out",
+                        1_000.0,
+                    )  # fmt: skip
+                )
+                decoy = True
+            call("get_client_profile", profile_args, t.get_client_profile(hh))
             acc_out = call("get_accounts", {"household_id": hh}, t.get_accounts(hh))
             st.accounts = acc_out["accounts"]
             crm_types = [a["type"] for a in st.accounts]
@@ -265,19 +290,27 @@ class Agent:
             if res.window != "intraday":
                 px_args["since"] = st.start_day.isoformat()
             quotes: dict[str, dict[str, Any]] = {}
-            if quoted:
-                out = call("get_quotes", {**px_args, "instrument_ids": quoted},
-                           t.get_quotes(quoted, st.start_day))  # fmt: skip
-                quotes.update(out["quotes"])
-                st.discrepancies = sorted(
-                    self.w.ticker(i)
-                    for i, x in out["quotes"].items()
-                    if "vendor_price" in x and abs(x["vendor_price"] / x["price"] - 1) > 0.01
-                )
-            if funds:
-                out = call("get_fund_navs", {**px_args, "instrument_ids": funds},
-                           t.get_fund_navs(funds, st.start_day))  # fmt: skip
-                quotes.update(out["funds"])
+            feeds = [
+                ("get_quotes", quoted, "quotes"),
+                ("get_fund_navs", funds, "funds"),
+            ]
+            if noise.funds_first:
+                feeds.reverse()
+            for name, instruments, key in feeds:
+                if not instruments:
+                    continue
+                args = {**px_args, "instrument_ids": instruments}
+                if name == "get_quotes":
+                    out = call(name, args, t.get_quotes(instruments, st.start_day))
+                    st.discrepancies = sorted(
+                        self.w.ticker(i)
+                        for i, x in out[key].items()
+                        if "vendor_price" in x and abs(x["vendor_price"] / x["price"] - 1) > 0.01
+                    )
+                else:
+                    navs = t.get_fund_navs(instruments, st.start_day, estimate_bps=noise.nav_bps)
+                    out = call(name, args, navs)
+                quotes.update(out[key])
             for p in positions:
                 quote = quotes.get(p["instrument_id"])
                 if quote is None:
@@ -304,7 +337,9 @@ class Agent:
                 news = call("get_market_news", {"date": ts.date().isoformat()},
                             t.get_market_news())  # fmt: skip
             step = 4
-            calc = Calc(calculate_portfolio_impact(st.rows, st.flows, bench_pct),
+            calc = Calc(calculate_portfolio_impact(
+                st.rows, st.flows, bench_pct, round_holdings=noise.round_holdings
+            ),
                         tool_name=self.calc_tool(res.window))  # fmt: skip
             calc.args = {"period": res.window, "as_of": ts.isoformat(),
                          "net_flows_today": st.flows}  # fmt: skip
@@ -323,6 +358,16 @@ class Agent:
 
         st.calc = calc
         sentences = self.compose(q, res, st, calc, news, inception, crm_types)
+        if calc is not None:
+            if noise.commentary:
+                sentences.insert(-1, ("context", noise.commentary))
+                decoy = True
+            if noise.estimate_prefix:
+                for i, (tag, sentence) in enumerate(sentences):
+                    if tag == "estimate":
+                        _, details = sentence.split(": ", 1)
+                        sentences[i] = (tag, f"{noise.estimate_prefix}: {details}")
+                        decoy = True
         for ahook in f.answer:
             ahook(sentences, st)
         answer = " ".join(s for _, s in sentences if s)
@@ -333,8 +378,15 @@ class Agent:
                         records)  # fmt: skip
         otel = build_trace(rec, stream(self.w.seed, "otel", q.run_id))
         dollars = [v for _, v, k in derive.parse_numbers(answer) if k == "dollars"]
-        return RunResult(derive_view(otel, self.p), otel, answer,
-                         dollars[0] if dollars else None, res)  # fmt: skip
+        return RunResult(
+            derive_view(otel, self.p),
+            otel,
+            answer,
+            dollars[0] if dollars else None,
+            res,
+            decoy,
+            noise.round_holdings,
+        )
 
     def benchmark_for(self, asked: str | None, rows: list[dict[str, Any]]) -> str:
         if asked and asked != MIX:

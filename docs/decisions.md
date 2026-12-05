@@ -463,3 +463,45 @@ factor), rebuilt from the model's components. Both a closes-add-instead-of-compo
 wrong multiple were confirmed to fail it. Tolerance 1e-6 on returns (closes are rounded to six
 decimals).
 
+
+## 2026-12-05 Workstream C decoys, benign variation and observable effectiveness
+
+- Sample wording and tool variations on separate seeded streams keyed by run ID. Use the same
+  draws for clean runs, injected runs and counterfactuals. The fixture skips all variation and
+  injection. Wording is fixed in `pipeline/decoys.py`. Stress-day commentary accompanies the
+  market moves already present in the synthetic price path. Portfolio prices and moves are
+  never amplified to create a large-move decoy. Neutral tax language, reporting-window context
+  and alternative estimate disclosures can appear on other days.
+- The valuation path can total cent-rounded holding changes, adjust a mutual fund's proxy
+  estimate by at most one basis point (plus six-decimal price rounding), retry the client-profile
+  request after a timeout, or fetch NAVs before quotes. Money-market NAVs stay fixed. The generator
+  uses the original half-dollar reporting allowance, the sum of absolute dollar tracking errors
+  across estimated holdings, and an additional half cent per holding plus one aggregate half cent
+  on rounded runs. Comparing the rounded audit difference adds up to another half cent.
+  Latent prices are used only by the offline truth audit and never enter tool telemetry.
+- Keep draws in `attempted_modes` and keep the existing conflict-resolved `error_type` and
+  `error_present` fields. Measure each configured mode by replaying with that mode removed.
+  Preserve the other modes' RNG states and configure them in their original order. Keep O1
+  configured when replaying without its data-mode partner because this tests removing one
+  intervention from an execution that already passed the exposure rules. With S2 omitted,
+  restore the original question. Count a difference in answer, question, recorded intent or
+  scope, or ordered tool names, arguments, results or statuses as an observable effect. Ignore
+  timestamps, generated IDs and usage counters. An observable effect can be financial,
+  procedural or purely textual. The existing dollar component of severity measures the change
+  in the first reported dollar figure versus the correct answer. Client harm and whether every
+  trace-only change violates an independent requirement need separate adjudication. The
+  leave-one-out definition can also miss redundant mutations that have no individual marginal
+  effect. Older labels with unknown effectiveness remain readable.
+- The decoy cohort consists of configured-clean runs with realized neutral wording, alternate
+  estimate wording or a recovered retry. Report its alert rate and precision alongside the
+  other clean runs. Decoy-only precision is zero when the cohort is flagged and undefined when
+  there are no alerts. Report review capture and lift for runs with any effective mode and
+  count a run once per mode family. Use capacity divided by population as the exact random
+  expected recall for effective errors. Existing check logic, thresholds and severity are kept.
+- Paired smoke test on 540 synthetic train runs over nine train dates, including three
+  stress dates. Six clean stress-day runs had absolute portfolio moves of at least 2%,
+  four in the decoy cohort. The detector flagged 8 of 102 clean decoys and 0 of 125 other
+  clean runs. The eight
+  additional flags came from `tool_failure` on recovered retries. Variation caused no net change
+  in missed cases for any check mapped to an effective mode in this sample. Of 493 configured
+  mode labels, 491 had an observable effect. This sample is for characterization only.

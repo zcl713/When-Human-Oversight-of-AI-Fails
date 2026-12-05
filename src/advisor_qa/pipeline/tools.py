@@ -288,7 +288,9 @@ class Tools:
             out[ins] = q
         return {"as_of": _ts(self.as_of), "quotes": out}
 
-    def get_fund_navs(self, instrument_ids: Sequence[str], start_day: date) -> dict[str, Any]:
+    def get_fund_navs(
+        self, instrument_ids: Sequence[str], start_day: date, *, estimate_bps: float = 0.0
+    ) -> dict[str, Any]:
         """Official NAV (yesterday's close) and the intraday estimate with its method."""
         p, out = self.w.prices, {}
         for ins in sorted(set(instrument_ids)):
@@ -296,7 +298,11 @@ class Tools:
             out[ins] = {
                 "nav": nav,
                 "nav_as_of": _ts(nav_as_of),
-                "estimate": self.w.estimate(ins, self.as_of, nav),
+                "estimate": round(
+                    self.w.estimate(ins, self.as_of, nav)
+                    * (1 + estimate_bps / 10_000 if self.w.kind(ins) == "fund" else 1),
+                    6,
+                ),
                 "estimate_as_of": _ts(self._snapped()),
                 "estimate_method": self.w.method(ins),
                 "start_price": p.prior_close(ins, start_day),
@@ -362,6 +368,8 @@ def calculate_portfolio_impact(
     net_flows_today: float = 0.0,
     benchmark_pct: float | None = None,
     base_override: float | None = None,
+    *,
+    round_holdings: bool = False,
 ) -> dict[str, Any]:
     """Impact from qty, price and start price per holding. Used by `calculate_portfolio_impact`
     (today) and `get_performance` (week, month, year). Flows are excluded: the positions are
@@ -373,7 +381,9 @@ def calculate_portfolio_impact(
         base += h["qty"] * h["start_price"]
         current += h["qty"] * h["price"]
         by_holding[key] = round(h["qty"] * (h["price"] - h["start_price"]), 2)
-    dollars = round(current - base, 2)
+    dollars = round(sum(by_holding.values()) if round_holdings else current - base, 2)
+    if round_holdings:
+        current = base + dollars
     if base_override is not None:  # the caller supplied a base (e.g. booked account totals)
         base = base_override
     pct = round(100 * dollars / base, 4) if base else 0.0

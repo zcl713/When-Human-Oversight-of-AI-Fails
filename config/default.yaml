@@ -194,3 +194,12 @@ injection:
     # C5: reconciliation offset on the base
     c5_offset_min: 0.002             # design; minimum fractional offset on the base (0.2%)
     c5_offset_max: 0.08              # design; maximum (unchanged at 8%)
+
+# Benign variations sampled for both clean and injected runs.
+clean_noise:
+  decoy_rate: 0.25
+  rounding_rate: 0.20
+  nav_rate: 0.20
+  max_nav_bps: 1.0
+  retry_rate: 0.05
+  reorder_rate: 0.25

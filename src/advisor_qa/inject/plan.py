@@ -16,6 +16,7 @@ Rates and the severity formula are PLACEHOLDERS (docs/open_questions.md):
 """
 
 import math
+from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -24,11 +25,12 @@ import numpy as np
 import pandas as pd
 
 from advisor_qa.inject.modes import DATA, MODE_BY_ID, MODES, Ctx, s2_target
-from advisor_qa.pipeline.agent import Faults, RunResult
+from advisor_qa.pipeline.agent import Agent, Faults, RunResult
 from advisor_qa.pipeline.directory import Directory
 from advisor_qa.pipeline.params import InjectionParams
 from advisor_qa.pipeline.questions import Question
 from advisor_qa.pipeline.tools import World
+from advisor_qa.qa.view import tool_spans
 from advisor_qa.schema.enums import FailureModeId
 from advisor_qa.schema.labels import RunLabel
 from advisor_qa.truth.impact import Truth, window_start
@@ -49,6 +51,9 @@ class Planned:
     modes: list[str]  # in catalogue order
     faults: Faults
     root_cause_id: str | None
+    original_question: Question
+    attempted_modes: list[str]
+    mode_rngs: dict[str, np.random.Generator]
 
 
 def d5_incidents(
@@ -97,7 +102,7 @@ class Injector:
 
     def plan(self, q: Question) -> Planned:
         if q.pinned_clean:
-            return Planned(q, [], Faults(), None)
+            return Planned(q, [], Faults(), None, q, [], {})
         rng = stream(self.seed, "inject", q.run_id)
         ctx = Ctx(q, self.w, self.dir, d5_incident=self._incident(q.timestamp))
         for m in MODES:
@@ -117,6 +122,8 @@ class Injector:
     ) -> Planned:
         """Resolve conflicts between drawn modes and configure their faults."""
         rng = rng if rng is not None else stream(self.seed, "inject", q.run_id)
+        original = q
+        attempted = list(chosen)
         chosen = list(chosen)
         if "S2" in chosen:
             chosen = ["S2"]
@@ -136,10 +143,47 @@ class Injector:
             )  # fmt: skip
         ctx = Ctx(q, self.w, self.dir, chosen=list(chosen), d5_incident=d5_incident)
         faults = Faults()
-        for m in chosen:
-            MODE_BY_ID[m].configure(ctx, faults, rng)
+        mode_rngs = {}
+        for mode in chosen:
+            mode_rngs[mode] = deepcopy(rng)
+            MODE_BY_ID[mode].configure(ctx, faults, rng)
         root = d5_incident if "D5" in chosen else None
-        return Planned(q, chosen, faults, root)
+        return Planned(q, chosen, faults, root, original, attempted, mode_rngs)
+
+
+def _observable(run: RunResult) -> tuple[object, ...]:
+    """Answer, recorded intent and scope, and tool activity without timing or generated IDs."""
+    root = run.otel.root()
+    decision = tuple(kv for kv in root.attributes if kv.key.startswith("advisor_qa."))
+    tools = tuple((t.name, t.args, t.result, t.ok, t.error_type) for t in tool_spans(run.otel))
+    return run.trace.prompt, run.answer, decision, tools
+
+
+def effective_modes(
+    plan: Planned,
+    result: RunResult,
+    agent: Agent,
+    clean: RunResult | None = None,
+    *,
+    with_variation: bool = False,
+) -> dict[FailureModeId, bool]:
+    """Leave one configured mode out while preserving the other realized fault draws."""
+    observable = _observable(result) if plan.modes else ()
+    effective = {}
+    for mode in plan.modes:
+        if mode != "S2" and len(plan.modes) == 1 and clean is not None:
+            without = clean
+        else:
+            question = plan.original_question if mode == "S2" else plan.question
+            remaining = Faults()
+            ctx = Ctx(question, agent.w, agent.dir, chosen=list(plan.modes),
+                      d5_incident=plan.root_cause_id)  # fmt: skip
+            for kept, rng in plan.mode_rngs.items():
+                if kept != mode:
+                    MODE_BY_ID[kept].configure(ctx, remaining, deepcopy(rng))
+            without = agent.run(question, remaining, with_variation=with_variation)
+        effective[FailureModeId(mode)] = observable != _observable(without)
+    return effective
 
 
 def dollar_error(q: Question, result: RunResult, truth: Truth) -> float:
@@ -161,7 +205,12 @@ def added_error(result: RunResult, clean: RunResult) -> float:
 
 
 def make_label(
-    p: Planned, result: RunResult, clean: RunResult, catalogue: pd.DataFrame
+    p: Planned,
+    result: RunResult,
+    clean: RunResult,
+    catalogue: pd.DataFrame,
+    *,
+    effective: dict[FailureModeId, bool] | None = None,
 ) -> RunLabel:
     err = added_error(result, clean)
     if not p.modes:
@@ -176,4 +225,7 @@ def make_label(
         error_type=[FailureModeId(m) for m in p.modes],
         root_cause_id=p.root_cause_id,
         severity=severity,
+        attempted_modes=[FailureModeId(m) for m in p.attempted_modes],
+        effective=effective,
+        decoy=not p.modes and result.decoy,
     )
