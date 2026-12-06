@@ -100,7 +100,8 @@ Roughly in order. Anyone can pick up any item.
    evaluate on another); (b) clean restatements in other wording, so that I1 / I5 measure
    wording. No independent review of the wording pools or the checks is planned (decisions.md,
    2026-12-06), so the results stay closer to an upper bound than a neutral measurement.
-5. **Risk score**: better weights than suite severity; a trained scorer stays out of scope for v1.
+5. ~~**Risk score**~~ Closed 2026-12-06: the weights stay the severities of the client's test suite
+   (the catalogue), and a trained scorer stays out of scope.
 6. **Rare modes**: C4, C7, O4, S1, S4 have only a handful of runs per split. Raise exposure
    (more leveraged holders, more rates / inception questions) if per-mode results are reported.
 7. **Dashboard** (`dashboard/`): move from placeholder data to `report.json` and `flags.csv`.

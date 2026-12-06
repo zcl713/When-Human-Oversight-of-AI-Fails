@@ -560,4 +560,8 @@ decimals).
   (highest suite severity + log10(1 + dollar error)) stay as the placeholders described here and
   in `inject/plan.py`, and are listed as known gaps in `open_questions.md`. We are also not
   asking LPL to confirm T1 or the tool inventory; both stay as our own design (2026-11-23).
+- **Risk-score weights stay the suite's severities (2026-12-06).** We designed the errors and the
+  checks ourselves, so tuning weights on them (for example by check precision) would be
+  circular; the weights are the severities in the client's test suite (`test_catalogue.csv`),
+  and 1 for supporting checks. No change.
 

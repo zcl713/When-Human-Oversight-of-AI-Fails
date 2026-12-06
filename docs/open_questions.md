@@ -9,9 +9,9 @@ Resolved items move to `decisions.md`.
 
 ## Blocks checks and evaluation
 - **Which checks to build and how risk is computed**: v1 is in place (30 rule-based checks,
-  weighted sum). Open: an independent intent classifier instead of the rule for I1/I5, better
-  weights than suite severity, and whether checks may read more external data than the CRM
-  directory.
+  weighted sum, weights = the client test suite's severities, kept). Open: an independent intent
+  classifier instead of the rule for I1/I5, and whether checks may read more external data than
+  the CRM directory.
 - **Capacities K to test**: default 5% and 10%.
 
 ## Assumptions to confirm (not from SCF)
