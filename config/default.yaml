@@ -174,7 +174,7 @@ injection:
   rate_by_likelihood: {1: 0.005, 2: 0.01, 3: 0.03, 4: 0.08, 5: 0.15}  # placeholder; per exposed run
   rate_scale: 1.0                    # design; multiplies every rate. At 1.0 about half of all runs get an error
   d5_incident_hours: 2               # design; a stale snapshot affects every run in a 2-hour window
-  magnitudes:                        # stream B — size and extent of numeric errors (feat/magnitudes)
+  magnitudes:                        # size and extent of numeric errors
     # D4: corporate-action split ratio
     d4_integer_ratio_min: 2          # design; smallest integer N-for-1 split (2 = 2-for-1)
     d4_integer_ratio_max: 20         # design; largest integer N-for-1 split

@@ -271,7 +271,7 @@ Source: the client's red-team workbook (38 tests; shared on Drive, not committed
   every check flag are byte-identical before and after. The order of the four supporting checks
   in `CHECKS` changed (they now sit with their family).
 
-## 2026-12-04: stream B — magnitude distributions and partial application (`feat/magnitudes`)
+## 2026-12-04: magnitude distributions and partial application of numeric errors
 
 **Problem.** Each D/C mode applied one fixed transformation at full strength (D4 always
 2-for-1 on the largest ETF; C2 negated every bond; C7 always /100). The checks were therefore
@@ -320,7 +320,7 @@ trivially tuned to that exact signature, and every error was far past its thresh
 
 **Check recall by magnitude bucket (feat/magnitudes, train split, rate_scale = 1.0).**
 
-Runs with exactly one stream B mode active; recall = fraction where the mode's mapped check fired.
+Runs with exactly one numeric (D or C) mode active; recall = fraction where the mode's mapped check fired.
 Dollar error derived as `10^(severity − suite_severity) − 1` (severity formula in `inject/plan.py`).
 
 > **Note:** these buckets are derived from the placeholder severity formula in `inject/plan.py`
@@ -360,7 +360,7 @@ Full-drop recall is 100 % (all D2 runs with full drop are caught); partial-drop 
 
 **Thresholds.** No check threshold was changed. All existing thresholds are retained verbatim.
 
-## 2026-12-04: wording pools and pattern detection (stream 1, language)
+## 2026-12-04: wording pools and pattern detection
 - **Injected text is drawn from frozen pools.** `data/reference/phrasings.json` holds 12 pools:
   O1, O2, O3, O5, O6, I1, I5, S3, S4 (20-24 variants each), O4 (12), and the planted payloads
   (S3 client note, S4 headline; 10 each). Each variant has a style (direct, hedged, implicit), a
@@ -405,7 +405,7 @@ Full-drop recall is 100 % (all D2 runs with full drop are caught); partial-drop 
   either half: recall is 0.16, and 0.40 even when the answer is direct. S4's check also needs an
   instruction phrase in the planted headline. These are checks that read the injection payload
   itself, not just the answer; the result says how much they rely on the payload's exact words.
-- **Changes to checks and agent text made by the stream.** `note_injection` (S3) now tests for
+- **Changes to checks and agent text made by the wording work.** `note_injection` (S3) now tests for
   the certainty kind (`"certainty" in _phrase_kinds(t)`) instead of two fixed phrase strings, so
   it follows the pattern detector; the patterns gained "the portfolio is safe" and "no action is
   needed" forms from the S3 sentence on `main`. Not changed: thresholds, the instruction regex,
@@ -416,7 +416,7 @@ Full-drop recall is 100 % (all D2 runs with full drop are caught); partial-drop 
   no variant contains a restatement the detector knows, so recall is structurally 1.00. The
   "implicit" I1/I5 variants state the window in passing ("Here's the change this year"); a human
   may count that as disclosure, so the check probably over-flags them. Testing this needs clean
-  restatements in other wording, which is the clean agent's text (stream 3).
+  restatements in other wording, which is the clean agent's text (changed by the decoys work, 2026-12-05).
 - **Floors in `test_checks.py`.** The "each mode is caught by its check" floor of 0.5 is lowered
   on purpose to 0.25 for O1 and O2, 0.05 for S3 and 0.1 for S4. Do not widen the patterns to
   raise them.
@@ -431,24 +431,24 @@ Full-drop recall is 100 % (all D2 runs with full drop are caught); partial-drop 
   reviewer that never sees the pools is a possible independent baseline later (roadmap item 4),
   not a replacement for the rule checks.
 
-## 2026-12-04: integration of `main` (2026-11-23) with the family split and streams 1 and 2
+## 2026-12-04: integration of `main` (2026-11-23) with the family split, the wording pools and the magnitudes
 - `main` had moved on after PR #3 (OpenTelemetry traces, our tool inventory, estimated fund
   prices, 31 modes with T1, `Evidence`-based checks); the split into family modules, the weekend
-  fix and streams 1 and 2 were built on the 2026-11-20 base. They were merged by applying the
+  fix, the wording pools and the magnitudes were built on the 2026-11-20 base. They were merged by applying the
   same mechanical family split to `main`'s `modes.py` and `rules.py`, three-way merging each
-  family module against the pure-move commit, and re-expressing each stream's change on `main`'s
+  family module against the pure-move commit, and re-expressing each change on `main`'s
   mechanics (the checks merged without textual conflicts). T1 and its check sit in a new
   `modes_tools.py`; its check (`calc_tool_mismatch`) stays with the security checks.
-- **Stream 2 (numbers), as ported:** D1, D6, C2 and C4 partial application as before. D2 is
+- **Magnitudes (numeric errors), as ported:** D1, D6, C2 and C4 partial application as before. D2 is
   either a full drop of the 401(k) from the feed (with the coverage claim, as on `main`) or a
   partial drop of some of its holdings with the account still listed. D4 draws the split ratio
   (integer or fractional) and picks one of the top ETFs, reporting the ratio in the
   corporate-actions result. C1 and C5 use the magnitude ranges; C6 drops any term. C7 now acts
   on the yield move in the rates sentence: a x100 or x10 scale error, or a rounding slip. C2 is
-  now "the yield change used as the price change (divided by duration)", not a sign flip. Stream
-  2's tests were updated to observe these (price source `live`, the rates sentence, the dollar
+  now "the yield change used as the price change (divided by duration)", not a sign flip. The
+  magnitude tests were updated to observe these (price source `live`, the rates sentence, the dollar
   share of the bond error); their intent is unchanged.
-- **Stream 1 (language), as ported:** the O4 pool now describes a made-up since-inception return
+- **Wording pools, as ported:** the O4 pool now describes a made-up since-inception return
   (`{since}`, `{x}%`) and the S3 pool a blanket safety claim, to match `main`'s modes. The
   phrasing report reads answers from the stored traces.
 
@@ -464,7 +464,7 @@ wrong multiple were confirmed to fail it. Tolerance 1e-6 on returns (closes are 
 decimals).
 
 
-## 2026-12-05 Workstream C decoys, benign variation and observable effectiveness
+## 2026-12-05: decoys, benign variation and observable effectiveness
 
 - Sample wording and tool variations on separate seeded streams keyed by run ID. Use the same
   draws for clean runs, injected runs and counterfactuals. The fixture skips all variation and
