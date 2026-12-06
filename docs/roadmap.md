@@ -85,8 +85,7 @@ of other clean runs. Earlier tables (2026-11-23, no noise, fixed wording) are no
 ## What is left
 Roughly in order. Anyone can pick up any item.
 
-1. **Show Lopa (LPL)** the team-added T1 and our tool inventory, since they are not in the client
-   workbook.
+1. ~~**Show Lopa (LPL) the team-added T1 and our tool inventory**~~ Dropped 2026-12-06 (decisions.md).
 2. ~~**Per-mode failure rates and severity**~~ Dropped 2026-12-06: the overall share is set (10%,
    calibrated with `pipeline.calibrate`) and the split across modes and the severity formula stay
    as placeholders; a target error rate and feed error rates from LPL are not being pursued

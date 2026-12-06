@@ -6,8 +6,6 @@ Resolved items move to `decisions.md`.
 - **Number of households, trading days, questions per day**: recommended values are in
   `config/default.yaml` (750 / 180 / 60). Households are drawn without repeating an SCF family, and
   1,160 families qualify, so at most 1,160.
-- **Wrong tool (T1)**: built as a team-added mode on our own tool inventory (decisions.md,
-  2026-11-23). Worth showing Lopa, since it is not in the client workbook.
 
 ## Blocks checks and evaluation
 - **Which checks to build and how risk is computed**: v1 is in place (30 rule-based checks,

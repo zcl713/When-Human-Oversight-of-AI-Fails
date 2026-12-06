@@ -558,6 +558,6 @@ decimals).
   data-error rates, and not working on the severity formula. The 10% base case stands on the
   published evidence above. The split across modes and the severity formula
   (highest suite severity + log10(1 + dollar error)) stay as the placeholders described here and
-  in `inject/plan.py`, and are listed as known gaps in `open_questions.md`. Showing Lopa T1 and
-  the tool inventory (not in the client workbook) remains.
+  in `inject/plan.py`, and are listed as known gaps in `open_questions.md`. We are also not
+  asking LPL to confirm T1 or the tool inventory; both stay as our own design (2026-11-23).
 
