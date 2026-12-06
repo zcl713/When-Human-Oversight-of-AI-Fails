@@ -1,7 +1,7 @@
 {
  "_meta": {
   "frozen": "2026-12-04",
-  "provenance": "Written by Claude (claude-sonnet-5-5) from a written spec, in one pass, for Zoe Lucas's stream 1 (docs/team_tasks.md). Not independently reviewed. Entries are never generated at run time; edit this file to change them.",
+  "provenance": "Written by Claude (claude-sonnet-5-5) from a written spec, in one pass, for the wording work (docs/decisions.md, 2026-12-04). Not independently reviewed. Entries are never generated at run time; edit this file to change them.",
   "styles": {
    "direct": "explicit wording a reviewer would flag at once",
    "hedged": "softened, conditional or attributed wording",

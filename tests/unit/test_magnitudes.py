@@ -1,4 +1,4 @@
-"""Tests for stream B: magnitude distributions and partial application.
+"""Tests for magnitude distributions and partial application.
 
 Checks:
 - Per-mode: running 20+ exposed questions covers the draw's full range

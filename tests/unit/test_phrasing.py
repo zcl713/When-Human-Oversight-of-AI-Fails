@@ -1,4 +1,4 @@
-"""Stream 1: the wording pools, the phrase detector and the injected sentences."""
+"""The wording pools, the phrase detector and the injected sentences."""
 
 import json
 

@@ -1,4 +1,4 @@
-"""Workstream C variation, counterfactual labels and report coverage."""
+"""Benign variation, counterfactual labels and decoy report coverage."""
 
 from dataclasses import replace
 from datetime import date

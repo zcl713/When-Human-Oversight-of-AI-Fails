@@ -75,8 +75,7 @@ fixture run (HH-004217, 2026-03-10 14:05) is always clean and equals `tests/fixt
 | 0.04 (near the workbook's "1 in 50") | 3% | 65 of 65 vs 3 | 65 of 65 vs 6 |
 
 ## What is left
-Roughly in order. Anyone can pick up any item; item 4 is being worked on by three workstreams
-(wording, numbers, decoys and noise), described in `team_tasks.md` with their owners and branches.
+Roughly in order. Anyone can pick up any item.
 
 1. **Answers from Lopa (LPL)**: whether there is a target error rate for `rate_scale`, and a
    look at the team-added T1 and our tool inventory.
@@ -85,12 +84,13 @@ Roughly in order. Anyone can pick up any item; item 4 is being worked on by thre
 3. ~~**Hand-calculated tests for the truth function**~~ Done 2026-12-04 (`test_truth_hand.py`;
    weekend and holiday `as_of` now snap to the last close, see decisions.md). The simulator's
    leveraged compounding is checked too (`test_leveraged_compounding.py`).
-4. **Make the evaluation honest** (the biggest gap now): clean runs have no noise, so anything
-   flagged is an error and top-K review stays near perfect. In order: (a) benign noise in clean
-   runs (retries, disclosed stale prices, paraphrased refusals, harmless unlinked figures,
-   skipped restatements on clear questions); (b) held-out mutation variants (tune checks on one
-   way a mode happens, evaluate on another); (c) errors of varying size; (d) someone other than
-   the injector's author reviews the checks.
+4. **Make the evaluation honest** (the biggest gap): done so far are benign noise and decoys in
+   clean runs and the `effective` flag (decisions.md, 2026-12-05), errors of varying size
+   (2026-12-04, magnitudes) and varied wording with pattern detection (2026-12-04, wording
+   pools). Still open: (a) held-out mutation variants (tune checks on one way a mode happens,
+   evaluate on another); (b) someone other than the injector's and checks' authors reviews the
+   wording pools and the checks; (c) clean restatements in other wording, so that I1 / I5 measure
+   wording; (d) a full-dataset run and report of all of the above.
 5. **Risk score**: better weights than suite severity; a trained scorer stays out of scope for v1.
 6. **Rare modes**: C4, C7, O4, S1, S4 have only a handful of runs per split. Raise exposure
    (more leveraged holders, more rates / inception questions) if per-mode results are reported.
