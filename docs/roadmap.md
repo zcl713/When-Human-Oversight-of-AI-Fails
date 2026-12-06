@@ -85,12 +85,12 @@ of other clean runs. Earlier tables (2026-11-23, no noise, fixed wording) are no
 ## What is left
 Roughly in order. Anyone can pick up any item.
 
-1. **Answers from Lopa (LPL)**: whether there is a target error rate (the base case is 10% of
-   runs, from the team's review of published rates), feed and CRM data-error rates, and a look at
-   the team-added T1 and our tool inventory.
-2. **Per-mode failure rates and severity**: the overall share is set (10%, calibrated with
-   `pipeline.calibrate`); the split across modes is still placeholder weights, and the severity
-   formula is a placeholder.
+1. **Show Lopa (LPL)** the team-added T1 and our tool inventory, since they are not in the client
+   workbook.
+2. ~~**Per-mode failure rates and severity**~~ Dropped 2026-12-06: the overall share is set (10%,
+   calibrated with `pipeline.calibrate`) and the split across modes and the severity formula stay
+   as placeholders; a target error rate and feed error rates from LPL are not being pursued
+   (decisions.md).
 3. ~~**Hand-calculated tests for the truth function**~~ Done 2026-12-04 (`test_truth_hand.py`;
    weekend and holiday `as_of` now snap to the last close, see decisions.md). The simulator's
    leveraged compounding is checked too (`test_leveraged_compounding.py`).
@@ -114,4 +114,5 @@ Roughly in order. Anyone can pick up any item.
   tested to change its run and to be caught by its check).
 - [x] The date and household splits are fixed before any checks are tuned (checks were tuned on
   train; the test split was used only for the report).
-- [ ] Failure rates and severity confirmed (placeholders now).
+- [x] Failure rates: the overall share is 10%, from published rates; the split across modes and
+  the severity formula stay as placeholders (decisions.md, 2026-12-06).

@@ -532,7 +532,7 @@ decimals).
   fight an overall target. There are no usable rates for the data (D), intent (I) and output (O)
   families, so those weights are unsourced. LPL's workbook gives "1 in 50" for seeding reviewer
   experiments (below what the evidence supports) and a "10% error tolerance" cell (matches the
-  base case); neither is binding, and the target error rate is still a question for Lopa.
+  base case); neither is binding (see the last bullet).
 - **No independent review of the wording pools or the checks.** Decided not to arrange one. The
   pools were written by Claude and the checks by the injectors' authors, so check performance
   here stays closer to an upper bound than a neutral measurement.
@@ -554,4 +554,10 @@ decimals).
   The allowance is now one cent (`generate.py`); the agent's answer was right.
 - **The SCF extract.** `SCFP2025.csv` (21,800 records) was downloaded from the Federal Reserve
   and placed in `data/raw/`; it is not committed (`data/README.md`).
+- **Dropped (2026-12-06).** We are not asking LPL for a target error rate or for feed and CRM
+  data-error rates, and not working on the severity formula. The 10% base case stands on the
+  published evidence above. The split across modes and the severity formula
+  (highest suite severity + log10(1 + dollar error)) stay as the placeholders described here and
+  in `inject/plan.py`, and are listed as known gaps in `open_questions.md`. Showing Lopa T1 and
+  the tool inventory (not in the client workbook) remains.
 
