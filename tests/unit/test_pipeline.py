@@ -176,7 +176,14 @@ def test_exclusive_modes(kit: Kit, questions: list[Question]) -> None:
 def test_injection_rates_and_pinned_fixture(kit: Kit, questions: list[Question]) -> None:
     assert kit.injector.plan(kit.questions.fixture(FIXTURE_DAY)).modes == []
     hit = sum(bool(kit.injector.plan(q).modes) for q in questions)
-    assert 0.2 < hit / len(questions) < 0.8
+    share = hit / len(questions)
+    # rate_scale is calibrated on the full world (pipeline.calibrate); this small world is close
+    assert abs(share - kit.inj.target_error_share) < 0.05
+    tripled = kit.injector.__class__(
+        kit.world, kit.directory,
+        kit.inj.model_copy(update={"rate_scale": 3 * kit.inj.rate_scale}), kit.seed,
+    )  # fmt: skip
+    assert sum(bool(tripled.plan(q).modes) for q in questions) / len(questions) > share
     scaled = kit.injector.__class__(
         kit.world, kit.directory, kit.inj.model_copy(update={"rate_scale": 0.0}), kit.seed
     )

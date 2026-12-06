@@ -65,6 +65,7 @@ class MagnitudesParams(BaseModel):
 class InjectionParams(BaseModel):
     rate_by_likelihood: dict[int, float]
     rate_scale: float = 1.0
+    target_error_share: float = 0.10  # share of runs with an injected error; see calibrate.py
     d5_incident_hours: float = 2.0
     magnitudes: MagnitudesParams = MagnitudesParams()
 
