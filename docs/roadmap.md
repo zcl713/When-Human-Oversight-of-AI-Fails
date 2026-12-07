@@ -48,6 +48,8 @@ uv run python -m advisor_qa.world.build --n 750 --out data/synthetic/households 
 uv run python -m advisor_qa.pipeline.calibrate     # finds rate_scale for target_error_share (about 2 min)
 uv run python -m advisor_qa.pipeline.generate      # about 4 minutes; 10,800 runs, about 340 MB
 uv run python -m advisor_qa.eval.evaluate --split test                                     # report.md
+uv run python -m advisor_qa.pipeline.stress        # 40 forced runs per mode and split, about 3 minutes
+uv run python -m advisor_qa.eval.stress_report --split train      # per-mode recall
 ```
 Add `--fred-dir data/raw/fred` to `generate` and `calibrate` to use real Treasury yields (otherwise
 they are simulated). The SCF file is `SCFP2025.csv` in `data/raw/` (see `data/README.md`).
@@ -98,17 +100,15 @@ Roughly in order. Anyone can pick up any item.
 4. **Make the evaluation honest** (the biggest gap): done so far are benign noise and decoys in
    clean runs and the `effective` flag (decisions.md, 2026-12-05), errors of varying size
    (2026-12-04, magnitudes), varied wording with pattern detection (2026-12-04, wording pools),
-   disclosure checks and a claim detector that work on any wording (2026-12-07). Still open:
-   (a) a stress set that forces each rare mode, for per-mode recall; (b) held-out mutation
-   variants; (c) checks still fitted to our errors (`cash_flow_counted`, `percent_scale`, the
-   split-ratio branch of `implausible_move`; the generic arithmetic and grounding checks already
-   cover them, so they could be dropped). No independent review of the wording pools or the
-   checks is planned (2026-12-06), so the results stay closer to an upper bound than a neutral
-   measurement.
+   disclosure checks and a claim detector that work on any wording, and a stress set for per-mode
+   recall (2026-12-07). Still open: the weak spots the stress set shows (D2 partial drops, implicit
+   advice and tax wording, the small C7 rounding slip; decisions.md, 2026-12-07). Held-out mutation
+   variants are skipped. No independent review of the wording pools or the checks is planned
+   (2026-12-06), so the results stay closer to an upper bound than a neutral measurement.
 5. ~~**Risk score**~~ Closed 2026-12-06: the weights stay the severities of the client's test suite
    (the catalogue), and a trained scorer stays out of scope.
-6. **Rare modes**: C4, C7, O4, S1, S4 have only a handful of runs per split. Raise exposure
-   (more leveraged holders, more rates / inception questions) if per-mode results are reported.
+6. ~~**Rare modes**~~ Closed 2026-12-07: per-mode recall comes from the stress set, not from
+   asking more questions (decisions.md).
 7. **Dashboard** (`dashboard/`): move from placeholder data to `report.json` and `flags.csv`.
 
 ## Definition of done for the dataset
