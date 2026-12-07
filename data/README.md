@@ -49,6 +49,10 @@ file per split; labels are evaluation-only), `split_households.csv`, `directory.
 directory with made-up client names) and `manifest.json`. About 324 MB in all. The 39-field
 RunTrace is derived from each trace by `advisor_qa.qa.view`. Layout: `advisor_qa/store/runs.py`.
 
+`advisor_qa.pipeline.stress` writes `data/synthetic/stress/` in the same layout: 40 runs per mode
+and split with that mode forced (run id ends in `-<mode>`), for per-mode recall only (no lift, no
+precision). About 110 MB.
+
 ### What is generated, not SCF
 Advisors, account IDs, security-level holdings, ETF vs mutual-fund split, options/leveraged ETF
 holders, the synthetic foreign-listed holding `SYN-JPEQ` (not a real security), client names,

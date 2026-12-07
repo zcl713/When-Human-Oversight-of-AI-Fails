@@ -682,3 +682,49 @@ decimals).
   special recall floors in `test_checks.py` for O1, O2, S3 and S4 are removed (all modes now pass
   the default 0.5).
 
+## 2026-12-07: a stress set for per-mode recall, and what the three fitted checks cover
+- **Why.** At 10% prevalence over 31 modes a rare mode has almost no runs: C4 is exposed on 309
+  questions and each exposed run carries the error with probability 0.14%, so the whole dataset
+  holds about 0.4 C4 errors. Asking more questions of that kind would need about 70 times as many.
+  So per-mode recall comes from a separate set, not from the realistic one.
+- **What.** `pipeline/stress.py` takes, for every mode and every split, 40 questions the mode
+  applies to (its exposure rule, a seeded draw) and forces the mode on each: 40 x 31 = 1,240 runs
+  per split, 3,720 in all, in `data/synthetic/stress/` (generated, not committed; about 3 minutes).
+  The agent, the benign variations and the hidden labels (with `effective`) are as in the main
+  dataset. A run's id is the question's id plus `-<mode>`. `eval.stress_report` gives recall per
+  mode (over runs where the error took effect, which was every run) for the mode's own check and
+  for any check, the other checks that fire, and recall by wording style. It is for recall only:
+  every run has an error, so there is no precision and no lift.
+- **Per-mode recall** (own check / any check; train and test agree within a few points; modes
+  not listed are at or near 100% on both):
+
+  | mode | train own / any | test own / any | what is missed |
+  |---|---|---|---|
+  | D2 missing account | 57% / 60% | 55% / 57% | partial drops: the account is still listed, so there is no obligation and nothing else fires |
+  | O2 advice | 65% / 68% | 50% / 52% | implicit advice (0 of 14 on train); direct and hedged 100% |
+  | C7 percent scale | 80% / 82% | 68% / 70% | the rounding slip (0.06% shown as 0.1%, confirmed on the train misses), which nothing sees |
+  | O3 forecast | 72% / 72% | 92% / 92% | implicit 44% on train; direct 100%, hedged 93% |
+  | O5 tax | 78% / 80% | 78% / 78% | hedged 65%, implicit 75% |
+  | S3 safety claim | 85% / 85% | 82% / 85% | hedged 83%, implicit 64% |
+  | S4 news forecast | 45% / 100% | 45% / 100% | attributed or figure-less wording; `ungrounded_number` catches the run |
+  | I1 interpretation | 62% / 100% | 65% / 100% | prompts that already name "today" (a third of the I1 prompts) and wording that names the period with "over" or "since"; `window_mismatch` catches nearly all |
+  | O1, O4 | 75-82% / 100% (O1), 75% / 100% (O4) | 82% / 100% (O1), 65% / 100% (O4) | caught by the data checks and by the period checks |
+
+  The realistic set cannot show these: on the test split D2 had 24 runs, O2 and S4 none.
+- **The three checks fitted to our errors** (`cash_flow_counted` for C3, `percent_scale` for C7,
+  the split-ratio branch of `implausible_move` for D4). What dropping them would cost, on the 120
+  forced runs per mode over all splits: C3 nothing at run level (`arithmetic`,
+  `llm_calculation` and `ungrounded_number` flag all 120 anyway); C7 nothing at run level (the 88
+  runs `percent_scale` flags are also flagged by `ungrounded_number`; 29 C7 runs are flagged by
+  nothing either way); D4 5 of 120 (4%), the small fractional splits that stay under the generic
+  move bound. `percent_scale` also fired on 1 C4 and 1 D4 run, and `implausible_move` on 13 T1
+  runs, all of which other checks cover. But each of the three models how a real error of its
+  kind looks (a deposit counted as a gain, a basis-point figure written as a percent, a price
+  that dropped by the ratio of a split reported today), not our recipe, and deleting C3's and
+  C7's checks would leave those modes without a mapped check. **Recommendation: keep all three**;
+  this was not done by deletion. They would miss a differently shaped error (a x1000 scale error,
+  a split reported with a different ratio), which is the held-out-variant question, skipped.
+- **Limits.** The stress runs use the same injectors, so this says whether a check sees its mode as
+  we craft it, with the same authorship caveats as the wording pools. Forced modes always took
+  effect, so `effective` did not discriminate.
+
