@@ -75,7 +75,7 @@ and `uv.lock`.
 | `src/advisor_qa/qa/` | The QA view: the 39-field RunTrace derived from a run's spans |
 | `src/advisor_qa/store/` | Per-split JSONL of OTLP traces and of hidden labels; manifest |
 | `src/advisor_qa/derive.py` | Answer fields and prompt parsing (shared by generator and checks) |
-| `src/advisor_qa/checks/`, `scoring/` | Deterministic checks on a trace; the risk score |
+| `src/advisor_qa/checks/`, `scoring/` | Deterministic checks on a trace (`disclosure.py`: term-overlap disclosure); the risk score |
 | `src/advisor_qa/eval/` | Random vs risk-based review at capacity K (the only reader of labels) |
 | `config/` | YAML settings (seeds, sizes, splits) |
 | `data/` | Reference tables (committed) and generated data (gitignored); see `data/README.md` |

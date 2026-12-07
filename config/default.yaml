@@ -204,3 +204,4 @@ clean_noise:
   max_nav_bps: 1.0
   retry_rate: 0.05
   reorder_rate: 0.25
+  paraphrase_rate: 0.5               # design; share of runs whose disclosure sentences (restatement, missing account, timeout, price discrepancy) are worded another honest way

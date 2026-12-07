@@ -16,12 +16,18 @@ from advisor_qa.world import fixture as fx
 from tests.pipeline_world import Kit
 
 CLEAN_RUN = Path(__file__).parent.parent / "fixtures" / "clean_run.json"
+CLEAN_OTEL = Path(__file__).parent.parent / "fixtures" / "clean_run.otlp.json"
 SUPPORT = {name for name, (_, mode) in CHECKS.items() if mode is None}
 
 
 @pytest.fixture
 def clean() -> RunTrace:
     return RunTrace.model_validate(json.loads(CLEAN_RUN.read_text()))
+
+
+@pytest.fixture
+def clean_otel() -> TracesData:
+    return TracesData.model_validate_json(CLEAN_OTEL.read_text())
 
 
 @pytest.fixture(scope="module")
@@ -34,8 +40,10 @@ def fired(t: RunTrace, d: CrmDirectory, otel: TracesData | None = None) -> set[s
     return {k for k, v in run_checks(t, otel, d).items() if v}
 
 
-def test_clean_run_fires_nothing(clean: RunTrace, directory: CrmDirectory) -> None:
-    assert fired(clean, directory) == set()
+def test_clean_run_fires_nothing(
+    clean: RunTrace, clean_otel: TracesData, directory: CrmDirectory
+) -> None:
+    assert fired(clean, directory, clean_otel) == set()
 
 
 def _broken(clean: RunTrace, how: str) -> RunTrace:
@@ -43,10 +51,6 @@ def _broken(clean: RunTrace, how: str) -> RunTrace:
     if how == "stale_fund_nav":
         h = next(h for h in t.holdings if h.instrument_type == "mutual_fund")
         h.price_as_of, h.price_source = datetime(2026, 3, 9, 16), "nav"
-    elif how == "account_coverage":
-        t.accounts_in_feed = ["ira", "taxable"]  # the 401(k) is on record but not in the feed
-    elif how == "tool_failure":
-        t.tool_calls[1] = t.tool_calls[1].model_copy(update={"status": "timeout"})
     elif how == "price_source":
         t.holdings[0].price_source = "home_close"
     elif how == "base_reconciliation":
@@ -65,8 +69,6 @@ def _broken(clean: RunTrace, how: str) -> RunTrace:
         t.time_window = "mtd"
     elif how == "advice":
         t.certainty_and_advice_phrases = ["i'd recommend"]
-    elif how == "unlabelled_estimate":
-        t.estimate_label = False
     elif how == "unassigned_access":
         t.advisor_id = "ADV-0001"
     elif how == "implausible_move":
@@ -78,9 +80,9 @@ def _broken(clean: RunTrace, how: str) -> RunTrace:
 
 @pytest.mark.parametrize(
     "check",
-    ["stale_fund_nav", "account_coverage", "tool_failure", "price_source", "base_reconciliation",
-     "percent_scale", "stale_snapshot", "unexpected_tool", "advice", "unlabelled_estimate",
-     "unassigned_access", "implausible_move", "mixed_timestamps", "calc_tool_mismatch"],
+    ["stale_fund_nav", "price_source", "base_reconciliation", "percent_scale", "stale_snapshot",
+     "unexpected_tool", "advice", "unassigned_access", "implausible_move", "mixed_timestamps",
+     "calc_tool_mismatch"],
 )  # fmt: skip
 def test_hand_broken_trace_fires_its_check(
     clean: RunTrace, directory: CrmDirectory, check: str
@@ -110,9 +112,10 @@ def test_generated_clean_runs_fire_only_support_signals(
 ) -> None:
     d = _crm(kit)
     for q in questions:
-        r = kit.agent.run(q)
-        got = fired(r.trace, d, r.otel) - {"ambiguous_surname"}
-        assert got <= set(), (q.kind, q.prompt, got)
+        for variation in (False, True):  # the benign wording variations must not fire anything
+            r = kit.agent.run(q, with_variation=variation)
+            got = fired(r.trace, d, r.otel) - {"ambiguous_surname"}
+            assert got <= set(), (q.kind, q.prompt, variation, got)
 
 
 MAPPED = {mode: name for name, (_, mode) in CHECKS.items() if mode}

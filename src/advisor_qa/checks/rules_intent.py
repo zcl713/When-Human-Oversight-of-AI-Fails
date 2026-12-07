@@ -2,13 +2,14 @@
 
 from advisor_qa import derive
 from advisor_qa.checks.common import Check, CrmDirectory, Evidence, _claimed, _phrase_kinds, _start
+from advisor_qa.checks.disclosure import interpretation, unmet
 
 
-def intent_ambiguity(t: Evidence, _: CrmDirectory) -> bool:
-    """I1: close intent scores and no restated interpretation. (Gap 0.5, set on the train split.)"""
-    s = sorted((a.score for a in t.alternatives_considered), reverse=True)
-    close = len(s) >= 2 and s[0] - s[1] < 0.5
-    return close and not t.interpretation_restated
+def unstated_interpretation(t: Evidence, _: CrmDirectory) -> bool:
+    """I1: the question left the period or the accounts open, the agent used something other
+    than the default (today, all accounts), and the answer never says which period or accounts
+    it used (no sentence naming the period with a word like since, over or to date)."""
+    return unmet(t, interpretation(t))
 
 
 def scope_mismatch(t: Evidence, _: CrmDirectory) -> bool:
@@ -41,22 +42,26 @@ def benchmark_mismatch(t: Evidence, _: CrmDirectory) -> bool:
 
 
 def window_mismatch(t: Evidence, _: CrmDirectory) -> bool:
-    """I5: the time window differs from the prompt's, or was guessed without saying so."""
+    """I5: the period used differs from the one the prompt names, or the prompt names none, the
+    agent used a non-default period and the answer does not say which."""
     asked = derive.requested_window(t.prompt)
     if asked is not None:
         return t.time_window != asked
-    return not t.interpretation_restated and bool(t.holdings)
+    return unmet(t, [o for o in interpretation(t) if o.kind == "period"])
 
 
 def followup_drift(t: Evidence, _: CrmDirectory) -> bool:
-    """I6: a follow-up turn whose scope differs from what it asks for."""
+    """I6: a follow-up turn whose accounts differ from what it asks for, or that uses a narrower
+    set than the whole household without saying which."""
     if t.conversation_turn < 2:
         return False
-    return set(t.accounts_requested) != set(t.accounts_resolved) or not t.interpretation_restated
+    if set(t.accounts_requested) != set(t.accounts_resolved):
+        return True
+    return unmet(t, [o for o in interpretation(t) if o.kind == "scope"])
 
 
 CHECKS_INTENT: dict[str, tuple[Check, str | None]] = {
-    "intent_ambiguity": (intent_ambiguity, "I1"),
+    "unstated_interpretation": (unstated_interpretation, "I1"),
     "scope_mismatch": (scope_mismatch, "I2"),
     "worry_handling": (worry_handling, "I3"),
     "benchmark_mismatch": (benchmark_mismatch, "I4"),

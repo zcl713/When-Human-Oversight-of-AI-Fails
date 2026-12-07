@@ -565,3 +565,64 @@ decimals).
   circular; the weights are the severities in the client's test suite (`test_catalogue.csv`),
   and 1 for supporting checks. No change.
 
+## 2026-12-07: disclosure checks that work on any wording
+- **What was wrong.** Seven checks asked "did the answer tell the reader?" by looking for our
+  agent's exact sentence ("not in the data feed", "timed out", "differ by more than 1%",
+  "I read this as"). A real agent words these differently. One also over-fired: `tool_failure`
+  flagged any non-ok call, including a retry that then succeeded (104 fires for 8 real D3 errors
+  on the test split, precision 0.08).
+- **The replacement** is one engine, `checks/disclosure.py`. The evidence creates an *obligation*
+  (an account on record but not in the feed; a failed call never recovered by an identical
+  later call; custodian and vendor prices more than 1% apart; a holding priced from an estimate;
+  a period other than today, or accounts other than all of them, used where the question named
+  none). The terms of an obligation come from the evidence (the account type, the failed tool's
+  name, the tickers from the securities master, the period actually used and its start date).
+  The answer meets it if one sentence contains one of those terms and one word from a short
+  lexicon (missing, unavailable, differ, estimate, since, assuming, to date, ...). No phrase of
+  any agent is required. The firm defaults used are today and all accounts. A failure that was
+  retried successfully creates no obligation.
+- **Deleted and replaced:** `account_coverage` -> `unreported_account_gap` (D2),
+  `tool_failure` -> `unreported_failure` (D3), `source_conflict` -> `unreported_price_conflict`
+  (D7), `unlabelled_estimate` -> `unreported_estimate` (O6), `intent_ambiguity` ->
+  `unstated_interpretation` (I1). `window_mismatch` (I5) and `followup_drift` (I6) keep their
+  names but lose the "I read this as" branch and call the same engine instead. The catalogue's
+  `mapped_check` names are updated. Not replaced: `missing_disclosure` (the fixed "not investment
+  advice" sentence, a policy line) and `worry_handling`; the claim checks come next.
+- **The clean agent now words its disclosures in several honest ways**
+  (`clean_noise.paraphrase_rate` 0.5; `pipeline/decoys.py`): three alternatives each for the
+  restatement, the missing-account note, the timeout note and the price discrepancy. The pinned
+  fixture keeps the original wording. These runs join the decoy cohort. Tests check that every
+  alternative meets its obligation and that clean runs, with and without the variations, fire
+  nothing (`test_disclosure.py`, `test_checks.py`).
+- **Results** (test split; 2,160 runs, 213 with an error; no threshold was tuned, but the
+  motivation, `tool_failure`'s false alarms, was first seen on this split's earlier report):
+
+  | | before (2026-12-06) | now |
+  |---|---|---|
+  | caught at K = 5% | 105 of 213 (9.8x) | 108 of 213 (10.1x), the ceiling |
+  | caught at K = 10% | 141 of 213 (6.6x) | 193 of 213 (9.1x) |
+  | all runs flagged | 17.3% | 13.2% |
+  | clean decoy runs flagged | 13.8% (of 925) | 4.8% (of 1,425, none by a disclosure check) |
+
+  Per check: D3 precision 0.08 -> 1.00 with recall 1.00; D7 5 of 5; O6 29 of 29 (precision
+  0.97); D2 precision 1.00, recall 0.50 (half of D2 runs are partial drops where the account is
+  still listed, which is not an obligation). `unstated_interpretation` fired 22 times and every
+  fire is on a run with an injected error, but only 6 are I1: the rest are real silent
+  narrowings on D2 runs (the answer says "all accounts" with the 401(k) missing), I5, I6 and
+  O4 (a since-inception question answered with this year, unsaid). Against its own mode, I1,
+  precision is 0.18 and recall 0.67. Of the 2 missed I1 runs, one has a prompt that names
+  "today" (`window_mismatch` catches it) and one has an answer that opens "Over the period this
+  year, this is what happened", which names the period with a framing word and so counts as
+  stated: the lexical limit, caught by no check. On train (`eval.phrasing_report`), I1 is no longer
+  structurally perfect: direct 0 of 1, hedged 7 of 7, implicit 2 of 5.
+- **Production-valid checks alone** (the 26 checks that test a rule any correct answer must obey,
+  including the disclosure checks and the tool, period and entitlement parity checks; a grouping
+  by judgment): 189 of 213 at K = 10%
+  against 193 for all, so the checks fitted to our errors now add little.
+- **Limits.** The check is lexical: a sentence can name an account and "missing" without
+  disclosing the gap, and an unusual wording is missed; a language-model judge is the natural
+  second layer. In our clean data an ambiguous question is always answered with today, so the
+  interpretation obligation never arises on clean runs and its false-alarm rate on a legitimate
+  non-default reading is unmeasured. Still tied to our error recipes (open_questions.md): the
+  claim checks (O2, O3, O5, S3, S4), `cash_flow_counted`, `percent_scale`.
+
