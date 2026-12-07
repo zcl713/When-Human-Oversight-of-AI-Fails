@@ -6,10 +6,12 @@ wealth-management advisor assistant. With no real agent traces available, we **s
 risk-based review at equal capacity K.
 
 **Current status:** the full pipeline runs end to end: households, synthetic prices, ground
-truth, questions, mock tools, a correct agent, all 31 injected failure modes with hidden labels,
-deterministic checks, a weighted risk score and the random-vs-risk evaluation at capacity K.
-Failure rates and the severity formula are placeholders. **Start with `docs/roadmap.md`**, then
-`docs/decisions.md` and `docs/open_questions.md`.
+truth, questions, mock tools, a correct agent, 31 injected failure modes with hidden labels, 38
+deterministic checks, a weighted risk score, the random-vs-risk evaluation at capacity K and a
+stress set for per-mode recall. 10% of runs carry an error (from published rates); the split
+across modes and the severity formula are placeholders. The dashboard is next. **Start with
+`docs/roadmap.md`** (it has a one-page summary), then `docs/decisions.md` and
+`docs/open_questions.md`.
 
 ## Set up (Windows, macOS, Linux)
 
