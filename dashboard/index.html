@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Oversight QA Dashboard</title>
-<meta name="description" content="How well human review catches high-impact errors from an AI advisor assistant: random sampling vs risk-based review (sample data).">
+<meta name="description" content="How well human review catches high-impact errors from an AI advisor assistant: random sampling vs risk-based review (synthetic data: errors and risk scores measured, reviewers assumed).">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -13,7 +13,7 @@
 <div class="qa">
   <header class="qa-head">
     <h1 class="qa-title">AI oversight QA: advisor assistant</h1>
-    <span class="qa-sample"><i></i><span>Sample data, illustrative.</span></span>
+    <span class="qa-sample"><i></i><span>Synthetic data: errors and risk scores measured, reviewers assumed.</span></span>
   </header>
 
   <nav class="qa-tabs" role="tablist" aria-label="Dashboard sections">
@@ -150,7 +150,7 @@
       <div class="qa-kpi"><span class="qa-kpi-label">Agent failure types</span><span class="qa-kpi-value dash-skeleton" data-draw="kpi" data-field="agent">—</span><span class="qa-kpi-sub">of <span data-draw="kpi" data-field="total">—</span> test cases</span></div>
       <div class="qa-kpi"><span class="qa-kpi-label">High-impact failure types</span><span class="qa-kpi-value dash-skeleton" data-draw="kpi" data-field="high_impact">—</span><span class="qa-kpi-sub" data-draw="hiRule">—</span></div>
       <div class="qa-kpi"><span class="qa-kpi-label">Average RPN, agent failures</span><span class="qa-kpi-value dash-skeleton" data-draw="kpi" data-field="avg_rpn">—</span><span class="qa-kpi-sub">out of <span data-draw="maxrpn">—</span></span></div>
-      <div class="qa-kpi"><span class="qa-kpi-label">Test cases failed</span><span class="qa-kpi-value dash-skeleton" data-draw="kpi" data-field="failed">—</span><span class="qa-kpi-sub">of <span data-draw="kpi" data-field="run">—</span> with a sample result</span></div>
+      <div class="qa-kpi"><span class="qa-kpi-label">Failure modes our checks miss</span><span class="qa-kpi-value dash-skeleton" data-draw="kpi" data-field="failed">—</span><span class="qa-kpi-sub">of <span data-draw="kpi" data-field="run">—</span> agent failure modes (detection below 50%)</span></div>
     </div>
 
     <div class="qa-grid">
@@ -161,7 +161,7 @@
         <p class="qa-chart-summary"></p>
       </div>
       <div class="qa-card">
-        <div class="qa-titlerow"><h2>Test status</h2><details class="qa-info"><summary aria-label="How to read this: Test status" title="How to read this">i</summary><div class="qa-info-pop"><p>Sample result for each test case, all test cases. These are placeholders, not real runs.</p></div></details></div>
+        <div class="qa-titlerow"><h2>Test status</h2><details class="qa-info"><summary aria-label="How to read this: Test status" title="How to read this">i</summary><div class="qa-info-pop"><p>Detection result for each agent failure mode, measured on the stress set (40 forced errors per mode, test split): Pass = any of our checks flags at least 90% of them, Partial = 50 to 89%, Fail = under 50%. The human-oversight cases (H1 to H8) have no data and are not counted here.</p></div></details></div>
         <div class="qa-chart dash-skeleton" data-draw="results" style="min-height:160px"></div>
         <p class="qa-chart-summary"></p>
       </div>
@@ -172,7 +172,7 @@
       <div class="qa-tablewrap">
         <table>
           <thead><tr>
-            <th class="num">#</th><th>ID</th><th>Failure mode</th><th class="hide-sm">Error type</th><th class="num">RPN</th><th>Tier</th><th>Result <span class="qa-badge">Illustrative</span></th><th class="hide-sm">MVP scenario</th>
+            <th class="num">#</th><th>ID</th><th>Failure mode</th><th class="hide-sm">Error type</th><th class="num">RPN</th><th>Tier</th><th>Result <span class="qa-badge">Detection (H1 to H8 illustrative)</span></th><th class="hide-sm">MVP scenario</th>
           </tr></thead>
           <tbody data-draw="top10"></tbody>
         </table>
@@ -183,7 +183,7 @@
       <div class="qa-titlerow"><h2>Control layer: human-review failure modes</h2><details class="qa-info"><summary aria-label="How to read this: Control layer: human-review failure modes" title="How to read this">i</summary><div class="qa-info-pop"><p>These scores rate a breakdown of the review step itself, not an error in an answer, so they are not ranked with agent failures and are never used as risk priors in the simulation. See the Reviewer reliability tab.</p></div></details></div>
       <div class="qa-tablewrap">
         <table>
-          <thead><tr><th>ID</th><th>Failure mode</th><th class="num">RPN</th><th class="hide-sm">What it is</th><th>Result <span class="qa-badge">Illustrative</span></th></tr></thead>
+          <thead><tr><th>ID</th><th>Failure mode</th><th class="num">RPN</th><th class="hide-sm">What it is</th><th>Result <span class="qa-badge">Detection (H1 to H8 illustrative)</span></th></tr></thead>
           <tbody data-draw="hcases"></tbody>
         </table>
       </div>
@@ -195,7 +195,7 @@
       <div class="qa-tablewrap">
         <table>
           <thead><tr>
-            <th>Category</th><th class="num">Test cases</th><th class="num">Run</th><th class="num">Fail</th><th class="num">Pass rate <span class="qa-badge">Illustrative</span></th><th class="num">Avg RPN</th><th class="num">Max RPN</th>
+            <th>Category</th><th class="num">Test cases</th><th class="num">Run</th><th class="num">Fail</th><th class="num">Pass rate <span class="qa-badge">Detection (H1 to H8 illustrative)</span></th><th class="num">Avg RPN</th><th class="num">Max RPN</th>
           </tr></thead>
           <tbody data-draw="catTable"></tbody>
         </table>
@@ -203,7 +203,7 @@
     </div>
 
     <div class="qa-card" id="full-register">
-      <div class="qa-titlerow"><h2>Full failure-mode register</h2><details class="qa-info"><summary aria-label="How to read this: Full failure-mode register" title="How to read this">i</summary><div class="qa-info-pop"><p>All test cases. S, L and D are severity, likelihood and detectability (1 to 5). &ldquo;What it is&rdquo; is the expected failure. Results and evidence are illustrative placeholders. &ldquo;Team-added&rdquo; marks failure modes the team added outside the test-suite workbook, pending Lopa's review. Click a column heading to sort.</p></div></details></div>
+      <div class="qa-titlerow"><h2>Full failure-mode register</h2><details class="qa-info"><summary aria-label="How to read this: Full failure-mode register" title="How to read this">i</summary><div class="qa-info-pop"><p>All test cases. S, L and D are severity, likelihood and detectability (1 to 5). &ldquo;What it is&rdquo; is the expected failure. Results and evidence are illustrative placeholders. &ldquo;Team-added&rdquo; marks failure modes the team added outside the test-suite workbook. Click a column heading to sort.</p></div></details></div>
       <div class="qa-tools">
         <input class="qa-search" id="qa-search" type="search" placeholder="Search test cases" aria-label="Search test cases">
         <div class="qa-seg" role="group" aria-label="Filter by error type or control layer">
@@ -226,7 +226,7 @@
             <th class="num hide-sm"><button class="qa-sort" data-sort="detectability">D</button></th>
             <th class="num"><button class="qa-sort" data-sort="rpn">RPN</button></th>
             <th><button class="qa-sort" data-sort="tier">Tier</button></th>
-            <th><button class="qa-sort" data-sort="result">Result</button> <span class="qa-badge">Illustrative</span></th>
+            <th><button class="qa-sort" data-sort="result">Result</button> <span class="qa-badge">Detection (H1 to H8 illustrative)</span></th>
             <th class="hide-sm">What it is</th>
             <th class="hide-sm">Evidence</th>
           </tr></thead>
@@ -250,8 +250,8 @@
           </ul>
           Each injected error takes a failure type from the test suite, and that test's RPN.</dd>
         <dt>Control layer</dt><dd>Human review: the step that should catch errors, not an error type. Its failure modes (H1 to H8) are listed separately; their RPNs are never used as risk priors.</dd>
-        <dt>Lopa's priority failure modes</dt><dd><span data-draw="lopaModes">—</span>. In the strategy simulation each is oversampled to at least <b data-draw="metaVal" data-k="min_injected_per_mode">—</b> injected errors per run; the quality series uses the natural mix.</dd>
-        <dt>Team-added failure mode</dt><dd>A failure mode the team added outside the test-suite workbook, scored and tiered the same way (T1, wrong tool selected; pending Lopa's review).</dd>
+        <dt>Lopa's priority failure modes</dt><dd><span data-draw="lopaModes">—</span>. Their error counts are the real ones in the test split, not oversampled, so they are small.</dd>
+        <dt>Team-added failure mode</dt><dd>A failure mode the team added outside the test-suite workbook, scored and tiered the same way (T1, wrong tool selected).</dd>
         <dt>Errors missed</dt><dd>Never selected for review + reviewed but not caught.</dd>
         <dt>Review minutes per high-impact error caught</dt><dd>Total review time at the chosen budget ÷ high-impact errors caught.</dd>
         <dt>Clients reached before containment</dt><dd>Stale-price case: affected answers neither caught by a reviewer nor blocked at the source.</dd>
@@ -261,7 +261,8 @@
       <h2>Data sources</h2>
       <ul class="qa-steps">
         <li><b>From the red-team test suite:</b> severity, likelihood and detectability scores.</li>
-        <li><b>Simulated, illustrative:</b> every other number. It will be replaced once the experiment has run.</li>
+        <li><b>Measured on our generated runs (test split):</b> which runs carry an error and which failure modes, every run's risk score (the weighted sum of the checks that fire), and each failure mode's detection result (the stress set).</li>
+        <li><b>Assumed, simulated:</b> the reviewers (catch rate, fatigue, load, plausibility) and the random draws of random sampling and of tie-breaking among equal risk scores. The stale-price snowball, the quality series and the reviewer experiment are illustrative scenarios.</li>
       </ul>
     </div>
     <div class="qa-card">
@@ -296,7 +297,7 @@
     <div class="qa-card">
       <h2>Intervals</h2>
       <ul class="qa-steps">
-        <li><b>Simulated counts and shares:</b> the middle 95% of simulated runs.</li>
+        <li><b>Simulated counts and shares:</b> the middle 95% of simulated runs over the same real errors and scores, so the ranges come from random sampling, tie-breaking and the reviewer model, not from new errors.</li>
         <li><b>Proportions measured from a sample</b> (reviewer catch rates, reviewer sensitivity on canaries): the <b>Wilson score interval</b>, not the normal (CLT) approximation. Wilson stays inside 0–100% and stays honest at small counts, such as 2 errors found in 40 answers.</li>
         <li><b>Corrected error rate:</b> raw rate in the non-canary reviews ÷ reviewer sensitivity (canaries caught ÷ canaries seen to date), capped at 100%. Its 95% interval samples both uncertainties: <b data-draw="qVal" data-k="correction_draws">—</b> draws of Beta(found + 1, not found + 1) ÷ Beta(canaries caught + 1, canaries missed + 1), 2.5th to 97.5th percentile.</li>
         <li><b>Quality alert:</b> after a warm-up of <b data-draw="qVal" data-k="min_canaries_for_alert">—</b> canaries, errors found and reviews are pooled over a trailing <b data-draw="qVal" data-k="window_days">—</b>-day window and corrected with the cumulative sensitivity; an alert fires on any day the pooled estimate is above a calibrated limit (<b data-draw="qLimit">—</b>). The limit is the smallest at which at most <b data-draw="qBudget">—</b> of <b data-draw="qEvalRuns">—</b> simulated 14-day runs without drift raise any alert; a fixed 8% limit sat too close to the 6.5% baseline and false-alarmed in about 58% of runs. The pooled interval uses the same Beta draws. The rule is evaluated on a separate set of fresh runs with drift (false alarms before drift, delay to the first alert after drift starts, misses) and checked on a second fresh no-drift set; the drift runs are never used to choose the limit. A sequential test designed for continuous monitoring (as in Timans et al. 2025) is the natural next step; it is not implemented.</li>
@@ -312,7 +313,7 @@
     </div>
     <div class="qa-card">
       <h2>Assumptions</h2>
-      <p class="qa-note">Every modelling choice in the generator (tools/generate_sample_data.py). All are illustrative until the experiment has run.</p>
+      <p class="qa-note">Every modelling choice in the generator (tools/build_dashboard_data.py). Each is marked MEASURED or ASSUMPTION; the reviewer assumptions stay illustrative until a reviewer study has run.</p>
       <div class="qa-tablewrap">
         <table>
           <thead><tr><th>Name</th><th class="num">Value</th><th>Unit</th><th>What it means</th></tr></thead>

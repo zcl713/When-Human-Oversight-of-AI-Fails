@@ -21,7 +21,7 @@ questions are in `open_questions.md`.
 | Checks, risk score, evaluation at capacity K | `src/advisor_qa/checks/` (one `rules_*.py` per family; `disclosure.py`, `claims.py`), `scoring/`, `eval/` | **Done** (38 checks, weighted sum with the test suite's severities; disclosure, claim and feed-to-CRM reconciliation checks that work on any wording) |
 | Base case and calibration | `pipeline/calibrate.py`, `config/default.yaml` (`injection:`) | **Done** (10% of runs carry an error; `rate_scale` found by bisection) |
 | Stress set for per-mode recall | `pipeline/stress.py`, `eval/stress_report.py` | **Done** (40 forced runs per mode and split) |
-| Dashboard | `dashboard/` | Prototype on placeholder data. Update once there are findings. |
+| Dashboard | `dashboard/` | **Done** (real errors, risk scores and detection results; reviewers assumed; `tools/build_dashboard_data.py`) |
 
 ## The work in brief
 - **Data.** 750 households from the 2025 Survey of Consumer Finances, synthetic prices for 180
@@ -33,7 +33,8 @@ questions are in `open_questions.md`.
   10% of runs carry one: the base case from published error rates, set with `pipeline.calibrate`.
 - **Checks.** 38, weighted by the workbook's severities. The ones that read wording were rebuilt to
   work on any wording: term-overlap disclosure, a claim detector (advice, forecast, tax, reassurance)
-  and a feed-to-CRM reconciliation. A stress set gives per-mode recall.
+  and a feed-to-CRM reconciliation. A stress set gives per-mode recall. The dashboard shows the
+  results (`dashboard/`).
 - **Result.** On the test split risk review catches 207 of 213 errors at K = 10% (random: 21). The
   disclosure, claim and reconciliation checks flag none of 1,947 clean runs; two supporting signals
   flag about 5% of them. Read it as closer to an upper bound: we wrote both the errors and the
@@ -131,7 +132,7 @@ Roughly in order. Anyone can pick up any item.
    (the catalogue), and a trained scorer stays out of scope.
 6. ~~**Rare modes**~~ Closed 2026-12-07: per-mode recall comes from the stress set, not from
    asking more questions (decisions.md).
-7. **Dashboard** (`dashboard/`): move from placeholder data to `report.json` and `flags.csv`.
+7. ~~**Dashboard**~~ Done 2026-12-07: it reads our test split and stress set (decisions.md).
 8. *Optional:* a language-model judge for the wording that sentence structure cannot catch
    (implicit advice, tax and safety claims).
 

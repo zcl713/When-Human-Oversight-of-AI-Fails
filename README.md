@@ -9,7 +9,7 @@ risk-based review at equal capacity K.
 truth, questions, mock tools, a correct agent, 31 injected failure modes with hidden labels, 38
 deterministic checks, a weighted risk score, the random-vs-risk evaluation at capacity K and a
 stress set for per-mode recall. 10% of runs carry an error (from published rates); the split
-across modes and the severity formula are placeholders. The dashboard is next. **Start with
+across modes and the severity formula are placeholders. A dashboard (`dashboard/`) shows the results. **Start with
 `docs/roadmap.md`** (it has a one-page summary), then `docs/decisions.md` and
 `docs/open_questions.md`.
 

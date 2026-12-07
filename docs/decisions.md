@@ -759,3 +759,34 @@ decimals).
   stream asked for, and below any sensible tolerance. `c7_round_slip_weight` is the setting if it
   should go.
 
+## 2026-12-07: the dashboard reads our results
+- **What changed.** `dashboard/tools/build_dashboard_data.py` replaces the sample generator. It reads
+  the test split of `data/synthetic/runs` and the stress set and writes `dashboard/data/*.json` in
+  the same format, so the pages needed only text changes. About 90 seconds; the seed is fixed.
+- **Measured** (from our runs): which runs carry an error and which failure modes (a run with two
+  modes counts once, under the mode with the highest RPN), every run's risk score (the weighted sum
+  of the checks that fire; only 18 distinct values, so ties are broken at random in every simulated
+  run), the register's scores (the catalogue), and each agent failure mode's result in the register:
+  Pass, Partial or Fail by whether any check flags at least 90%, 50% or less of the 40 forced errors
+  in the stress set (test split). 27 Pass, 4 Partial, 0 Fail.
+- **Assumed, simulated.** The reviewers (base catch rate, fatigue, load, plausibility), the random
+  draws of random sampling and of tie-breaking, and three illustrative scenarios (the stale-price
+  snowball, quality monitoring with canaries, the reviewer experiment), which keep their sample
+  assumptions; the snowball takes the real share of system-execution errors the risk ranking
+  selects, and the quality series the real error rate and mix. No reviewer data exists, so the
+  human-oversight cases H1 to H8 and the reviewer tab stay illustrative and are labelled so.
+- **Our runs stand in for LPL volume.** The load and fatigue model is defined at 400 answers a day
+  and 50 reviews a day of team capacity, so the 2,160 test runs are treated as 5.4 days of that
+  volume. This sets reviewer load and review hours only; budgets are shares of the runs.
+- **Dropped from the sample world:** the made-up 6.5% error rate, the Gaussian risk scores and the
+  oversampling of Lopa's priority modes (their counts are the real ones: 46, 12 and 5 errors, so
+  their ranges are wide).
+- **Result shown by default** (10% budget, 62% reviewer catch rate): risk-based review catches 60
+  of 121 high-impact errors against 6 for random sampling. At a 90% catch rate and 10%: 87 against
+  9. Review stops improving, and then worsens, above a budget of about 10% because the load and
+  fatigue assumptions bite (reviews a day above team capacity), as in the sample.
+- **Limits.** Everything about reviewers is an assumption, so the absolute catch numbers say
+  little; the comparison between the two strategies, over the same real errors and scores, is the
+  part that rests on our data, with the caveats already recorded (we wrote the errors and the
+  checks).
+

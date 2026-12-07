@@ -9,7 +9,7 @@ const agentOnly = (risks) => risks.filter((r) => r.is_agent);
 
 dash.calc('kpi', {inputs: ['risks'], fn: (risks) => {
   const agent = agentOnly(risks);
-  const run = risks.filter((r) => r.result !== 'Not run');
+  const run = agent.filter((r) => r.result !== 'Not run');
   return [{
     total: risks.length, agent: agent.length, control: risks.length - agent.length,
     high_impact: agent.filter((r) => r.high_impact).length,
@@ -21,7 +21,7 @@ dash.calc('by_area_tier', {inputs: ['risks'], fn: (risks) => {
   const agent = agentOnly(risks);
   return ERROR_TYPES.flatMap((area) => ['Critical', 'High', 'Medium', 'Low'].map((tier) => ({area, tier, n: agent.filter((r) => r.area === area && r.tier === tier).length})));
 }});
-dash.calc('by_result', {inputs: ['risks'], fn: (risks) => ['Fail', 'Partial', 'Pass', 'Not run'].map((result) => ({result, n: risks.filter((r) => r.result === result).length}))});
+dash.calc('by_result', {inputs: ['risks'], fn: (risks) => ['Fail', 'Partial', 'Pass', 'Not run'].map((result) => ({result, n: agentOnly(risks).filter((r) => r.result === result).length}))});
 dash.calc('by_category', {inputs: ['risks'], fn: (risks) => {
   const agent = agentOnly(risks);
   return [...new Set(agent.map((r) => r.category))].map((category) => {
@@ -83,7 +83,7 @@ dash.draw('results', (el) => {
   const rows = rowsOf('by_result'); el.replaceChildren(); if (!rows) return; done(el);
   const fill = {Fail: 'var(--cds-chart-status-critical)', Partial: 'var(--color-warn)', Pass: 'var(--color-ok)', 'Not run': 'var(--cds-chart-grid)'};
   const W = el.clientWidth, rowH = 30, H = rows.length * rowH + 6;
-  const svg = svgFor(el, W, H, 'Bar chart: test cases by illustrative sample result');
+  const svg = svgFor(el, W, H, 'Bar chart: agent failure modes by detection result');
   const left = Math.ceil(textWidth(svg, rows.map((r) => r.result), 12)) + 12;
   const x = d3.scaleLinear([0, d3.max(rows, (r) => r.n) || 1], [left, W - 30]);
   const y = d3.scaleBand(rows.map((r) => r.result), [0, rows.length * rowH]).padding(0.3);
@@ -92,7 +92,7 @@ dash.draw('results', (el) => {
     svg.append('rect').attr('class', 'grow').attr('x', left).attr('y', y(r.result)).attr('width', Math.max(0, x(r.n) - left)).attr('height', y.bandwidth()).attr('rx', 2).style('fill', fill[r.result]);
     svg.append('text').attr('class', 'muted').attr('x', x(r.n) + 6).attr('y', y(r.result) + y.bandwidth() / 2).attr('dy', '0.35em').attr('font-size', 12).text(r.n);
   });
-  setSummary(el, 'Illustrative sample results: ' + rows.map((r) => `${r.result} ${r.n}`).join(', ') + '.');
+  setSummary(el, 'Detection results (our checks, stress set): ' + rows.map((r) => `${r.result} ${r.n}`).join(', ') + '.');
 });
 
 dash.draw('catTable', (el) => {
@@ -205,7 +205,7 @@ dash.draw('splitTable', (el) => {
   };
   const strategies = [['Random sampling', c.random], ['Risk-based', c.risk]];
   strategies.forEach(([name, cell]) => { row(name, 'High-impact', cell.hi); row(name, 'All errors', cell.all); });
-  const head = document.createElement('tr'); const h = td(`By failure mode (Lopa's three), oversampled to at least ${m.min_injected_per_mode} injected each`, 'mode-head'); h.colSpan = 7; head.append(h); el.appendChild(head);
+  const head = document.createElement('tr'); const h = td(`By failure mode (Lopa's three), real error counts, not oversampled`, 'mode-head'); h.colSpan = 7; head.append(h); el.appendChild(head);
   Object.entries(m.lopa_modes).forEach(([mode, ids]) => strategies.forEach(([name, cell]) => row(name, `${mode} (${ids.join(', ')})`, cell.by_mode[mode])));
 });
 
