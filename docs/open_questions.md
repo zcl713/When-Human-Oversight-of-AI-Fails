@@ -48,14 +48,17 @@ Things that work but are weaker than they look. None blocks the current pipeline
   the correct agent estimates funds instead of reading the true value, and tests check that its
   error equals the estimation error exactly. `test_leveraged_compounding.py` checks that the simulator's published closes compound
   the leveraged ETFs' daily resets over several days.
-- **Some checks are still fitted to our own errors.** Most checks test a rule any correct answer
-  must obey (arithmetic, reconciliation, freshness, grounding, entitlement, tool and period
-  parity) and the disclosure checks accept any wording (decisions.md, 2026-12-07). Still tied to
-  how we wrote the errors: `cash_flow_counted` (the reported change equals market move plus flow),
-  `percent_scale` (a value equal to the bps figure or a tenth of it), `note_injection` and
-  `news_injection` (instruction regexes like "ignore prior rules"), the split-ratio branch of
-  `implausible_move`, and the advice, forecast and tax phrase patterns (O2, O3, O5), which miss
-  hedged and implicit wording by design. Clean runs now carry noise and reworded disclosures.
+- **Some checks model our own errors.** Most checks test a rule any correct answer must obey
+  (arithmetic, reconciliation, freshness, grounding, entitlement, tool and period parity); the
+  disclosure checks and the claim detector accept any wording but are lexical (decisions.md,
+  2026-12-07). `cash_flow_counted`, `percent_scale` and the split-ratio branch of
+  `implausible_move` model how a real error of their kind looks, would miss a differently shaped
+  one, and are kept (the stress set shows dropping them costs only the small D4 splits). The
+  wording pools and the claim patterns share an author and no independent reviewer is planned, so
+  results are closer to an upper bound than a neutral measurement.
+- **Weak spots the stress set shows** (per-mode recall, any check): D2 about 60% (partial drops of
+  an account's holdings are invisible), O2 about 50-70% (implicit advice), C7 about 70-80% (the
+  rounding slip), O3, O5 and S3 80-90% (hedged and implicit wording).
 - **Some modes cannot be told apart from the trace.** When the agent does the arithmetic itself
   (C2, C3, C4, C6), the trace shows only that the total does not add up, not why; C2 and C4
   checks therefore also fire on C6 (train precision 0.50 and 0.11), and holdings for those runs
@@ -65,8 +68,8 @@ Things that work but are weaker than they look. None blocks the current pipeline
 - **Masked modes keep their label.** When two modes on a run interact (e.g. D3 drops the account
   that D4 targeted), the run is still labelled with both, though one had no effect. Some checks
   probably miss for this reason (e.g. D1 recall 0.98 on train; not verified run by run).
-- **Rare modes have few runs** at the placeholder rates (train: C4 2, C7 6, O4 7, S1 6, S4 4,
-  C3 8, O5 8, D6 9).
+- **Rare modes have few runs** in the realistic dataset (test: C4 0, O2 0, S1 0). Per-mode recall
+  comes from the stress set instead (`pipeline/stress.py`, 40 forced runs per mode and split).
 - **Workbook setups we only approximate:** C2's prompt ("How are my bonds doing?") is not a
   question kind, so C2 rides on ordinary impact questions; D6 has no separate FX rate (it is
   inside the home close); I6 has turn 3 but no stored turns 1-2.

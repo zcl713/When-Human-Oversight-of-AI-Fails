@@ -48,6 +48,8 @@ uv run python -m advisor_qa.world.build --n 750 --out data/synthetic/households 
 uv run python -m advisor_qa.pipeline.calibrate     # finds rate_scale for target_error_share (about 2 min)
 uv run python -m advisor_qa.pipeline.generate      # about 4 minutes; 10,800 runs, about 340 MB
 uv run python -m advisor_qa.eval.evaluate --split test                                     # report.md
+uv run python -m advisor_qa.pipeline.stress        # 40 forced runs per mode and split, about 3 minutes
+uv run python -m advisor_qa.eval.stress_report --split train      # per-mode recall
 ```
 Add `--fred-dir data/raw/fred` to `generate` and `calibrate` to use real Treasury yields (otherwise
 they are simulated). The SCF file is `SCFP2025.csv` in `data/raw/` (see `data/README.md`).
@@ -69,18 +71,18 @@ calibration finds (0.1426 now; 0.0742 gives 5%, 0.3125 gives 20%; the literal pl
 fixture run (HH-004217, 2026-03-10 14:05) is always clean and equals `tests/fixtures/clean_run.json`.
 `advisor_qa.eval.evaluate` writes `report.md`, `report.json` and `flags.csv` per split to
 `data/synthetic/eval/<split>/`. Base case on the test split (2026-12-07; 2,160 runs, 213 with an
-injected error = 9.9%; 13.2% of all runs flagged by at least one check). Read it as closer to an
+injected error = 9.9%; 13.4% of all runs flagged by at least one check). Read it as closer to an
 upper bound than a neutral measurement (see "Known gaps" in open_questions.md):
 
 | K | risk review catches | random review catches | lift |
 |---|---|---|---|
 | 5% (108 runs) | 108 of 213 (50.7%) | 11 (5.0%) | 10.1x |
-| 10% (216 runs) | 193 of 213 (90.6%) | 21 (10.0%) | 9.1x |
+| 10% (216 runs) | 198 of 213 (93.0%) | 21 (10.0%) | 9.3x |
 
 At K = 5% review is at the ceiling (108 of 213). Of 1,425 clean decoy runs (benign wording, noise,
 retries, reworded disclosures) 4.8% are flagged, all by two supporting signals
-(`ambiguous_surname`, `pct_consistency`) and none by a disclosure check; of other clean runs
-4.6%. The 2026-12-06 numbers (141 caught at K = 10%, 13.8% of decoys flagged) are not
+(`ambiguous_surname`, `pct_consistency`) and none by a disclosure or claim check; of other clean
+runs 4.6%. The 2026-12-06 numbers (141 caught at K = 10%, 13.8% of decoys flagged) are not
 comparable: most of the gain is that `tool_failure` no longer fires on retried requests that
 succeeded (decisions.md, 2026-12-07).
 
@@ -97,17 +99,16 @@ Roughly in order. Anyone can pick up any item.
    leveraged compounding is checked too (`test_leveraged_compounding.py`).
 4. **Make the evaluation honest** (the biggest gap): done so far are benign noise and decoys in
    clean runs and the `effective` flag (decisions.md, 2026-12-05), errors of varying size
-   (2026-12-04, magnitudes), varied wording with pattern detection (2026-12-04, wording pools)
-   and production-style disclosure checks tested against reworded disclosures (2026-12-07).
-   Still open: (a) a production-style claim detector for advice, forecasts, tax advice and the
-   injection modes (O2, O3, O5, S3, S4), whose checks still depend on our wording; (b) a stress
-   set that forces each rare mode, for per-mode recall; (c) held-out mutation variants. No
-   independent review of the wording pools or the checks is planned (2026-12-06), so the
-   results stay closer to an upper bound than a neutral measurement.
+   (2026-12-04, magnitudes), varied wording with pattern detection (2026-12-04, wording pools),
+   disclosure checks and a claim detector that work on any wording, and a stress set for per-mode
+   recall (2026-12-07). Still open: the weak spots the stress set shows (D2 partial drops, implicit
+   advice and tax wording, the small C7 rounding slip; decisions.md, 2026-12-07). Held-out mutation
+   variants are skipped. No independent review of the wording pools or the checks is planned
+   (2026-12-06), so the results stay closer to an upper bound than a neutral measurement.
 5. ~~**Risk score**~~ Closed 2026-12-06: the weights stay the severities of the client's test suite
    (the catalogue), and a trained scorer stays out of scope.
-6. **Rare modes**: C4, C7, O4, S1, S4 have only a handful of runs per split. Raise exposure
-   (more leveraged holders, more rates / inception questions) if per-mode results are reported.
+6. ~~**Rare modes**~~ Closed 2026-12-07: per-mode recall comes from the stress set, not from
+   asking more questions (decisions.md).
 7. **Dashboard** (`dashboard/`): move from placeholder data to `report.json` and `flags.csv`.
 
 ## Definition of done for the dataset
