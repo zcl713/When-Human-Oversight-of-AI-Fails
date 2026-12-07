@@ -1,6 +1,6 @@
-# Roadmap: what is done, what is left, who does what
+# Roadmap: what is done and what is left
 
-Last updated 2026-12-04. Decisions behind the finished work are in `decisions.md`; unresolved
+Last updated 2026-12-07. Decisions behind the finished work are in `decisions.md`; unresolved
 questions are in `open_questions.md`.
 
 ## Status
@@ -18,8 +18,28 @@ questions are in `open_questions.md`.
 | Error injection and hidden labels | `src/advisor_qa/inject/` (one `modes_*.py` per family) | **Done** (30 workbook modes + team-added T1; setups follow the client workbook; placeholder rates and severity) |
 | Run and label storage | `src/advisor_qa/store/` | **Done** (per-split JSONL of OTLP traces, labels, manifest) |
 | OpenTelemetry traces and the QA view | `src/advisor_qa/otel/`, `src/advisor_qa/qa/` | **Done** (GenAI semconv v0.1.0, content capture on; the 39-field RunTrace is derived from spans) |
-| Checks, risk score, evaluation at capacity K | `src/advisor_qa/checks/` (one `rules_*.py` per family), `scoring/`, `eval/` | **Done, v1** (31 mapped checks, weighted sum, random vs risk at 5% / 10%) |
+| Checks, risk score, evaluation at capacity K | `src/advisor_qa/checks/` (one `rules_*.py` per family; `disclosure.py`, `claims.py`), `scoring/`, `eval/` | **Done** (38 checks, weighted sum with the test suite's severities; disclosure, claim and feed-to-CRM reconciliation checks that work on any wording) |
+| Base case and calibration | `pipeline/calibrate.py`, `config/default.yaml` (`injection:`) | **Done** (10% of runs carry an error; `rate_scale` found by bisection) |
+| Stress set for per-mode recall | `pipeline/stress.py`, `eval/stress_report.py` | **Done** (40 forced runs per mode and split) |
 | Dashboard | `dashboard/` | Prototype on placeholder data. Update once there are findings. |
+
+## The work in brief
+- **Data.** 750 households from the 2025 Survey of Consumer Finances, synthetic prices for 180
+  trading days, and a ground-truth impact function checked by hand (weekends, leveraged compounding).
+- **Pipeline.** Questions, 15 mock tools and a correct agent write OpenTelemetry traces; the 39-field
+  QA view is derived from them. Clean runs carry benign noise, decoy wording and reworded disclosures.
+- **Errors.** 31 failure modes (30 from LPL's workbook plus a wrong-tool mode) with varied size,
+  partial application, varied wording and a hidden label that records whether the error took effect.
+  10% of runs carry one: the base case from published error rates, set with `pipeline.calibrate`.
+- **Checks.** 38, weighted by the workbook's severities. The ones that read wording were rebuilt to
+  work on any wording: term-overlap disclosure, a claim detector (advice, forecast, tax, reassurance)
+  and a feed-to-CRM reconciliation. A stress set gives per-mode recall.
+- **Result.** On the test split risk review catches 207 of 213 errors at K = 10% (random: 21). The
+  disclosure, claim and reconciliation checks flag none of 1,947 clean runs; two supporting signals
+  flag about 5% of them. Read it as closer to an upper bound: we wrote both the errors and the
+  checks, and no independent review is planned.
+- **Decided against.** Asking Lopa for error rates or a tool inventory sign-off, severity tuning, an
+  independent review, held-out mutation variants, a trained classifier (all in `decisions.md`).
 
 ## What the household layer gives you
 `uv run python -m advisor_qa.world.build --n 750 --out data/synthetic/households` writes four CSVs
@@ -112,6 +132,8 @@ Roughly in order. Anyone can pick up any item.
 6. ~~**Rare modes**~~ Closed 2026-12-07: per-mode recall comes from the stress set, not from
    asking more questions (decisions.md).
 7. **Dashboard** (`dashboard/`): move from placeholder data to `report.json` and `flags.csv`.
+8. *Optional:* a language-model judge for the wording that sentence structure cannot catch
+   (implicit advice, tax and safety claims).
 
 ## Definition of done for the dataset
 - [x] About 750 households, ~180 market days, ~60 questions a day (`config/default.yaml`).
