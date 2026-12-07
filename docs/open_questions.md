@@ -56,9 +56,12 @@ Things that work but are weaker than they look. None blocks the current pipeline
   one, and are kept (the stress set shows dropping them costs only the small D4 splits). The
   wording pools and the claim patterns share an author and no independent reviewer is planned, so
   results are closer to an upper bound than a neutral measurement.
-- **Weak spots the stress set shows** (per-mode recall, any check): D2 about 60% (partial drops of
-  an account's holdings are invisible), O2 about 50-70% (implicit advice), C7 about 70-80% (the
-  rounding slip), O3, O5 and S3 80-90% (hedged and implicit wording).
+- **Weak spots the stress set shows** (per-mode recall, any check): O2 about 50-70% (implicit
+  advice), O3, O5 and S3 80-92% (hedged and implicit wording; catching them needs a
+  language-model judge, not built) and C7 about 70-80% (the rounding slip of a tiny figure, kept
+  on purpose). D2's partial drops, the largest one, are fixed by the feed-to-CRM reconciliation
+  (decisions.md, 2026-12-07): 95-100%. That reconciliation needs a missing holding worth more
+  than 2% of its account and a same-day question.
 - **Some modes cannot be told apart from the trace.** When the agent does the arithmetic itself
   (C2, C3, C4, C6), the trace shows only that the total does not add up, not why; C2 and C4
   checks therefore also fire on C6 (train precision 0.50 and 0.11), and holdings for those runs

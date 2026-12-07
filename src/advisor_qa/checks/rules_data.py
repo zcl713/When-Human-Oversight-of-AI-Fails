@@ -27,8 +27,9 @@ def stale_fund_nav(t: Evidence, _: CrmDirectory) -> bool:
 
 
 def unreported_account_gap(t: Evidence, _: CrmDirectory) -> bool:
-    """D2: an account on record in the CRM is not in the data feed, and the answer does not say
-    so (no sentence naming the account with a word like missing or not included)."""
+    """D2: an account on record in the CRM is not in the data feed, or its positions fall short of
+    its booked value (holdings missing), and the answer does not say so (no sentence naming the
+    account with a word like missing or not included)."""
     return unmet(t, account_gap(t))
 
 
