@@ -194,3 +194,74 @@ def test_checks_run_on_a_real_run(kit: Kit, questions: list[Question]) -> None:
     d = CrmDirectory(kit.directory.advisor_of, kit.directory.name_of)
     r = kit.agent.run(questions[0], with_variation=True)
     assert "unreported_failure" in run_checks(r.trace, r.otel, d)
+
+
+# --- reconciliation: an account is listed but holdings are missing from the feed -----------------
+
+
+def _fixture_evidence() -> Evidence:
+    import json
+    from pathlib import Path
+
+    from advisor_qa.otel.model import TracesData
+    from advisor_qa.schema.trace import RunTrace
+
+    fx = Path(__file__).parent.parent / "fixtures"
+    view = RunTrace.model_validate(json.loads((fx / "clean_run.json").read_text()))
+    return Evidence.of(
+        view, TracesData.model_validate_json((fx / "clean_run.otlp.json").read_text())
+    )
+
+
+def test_a_complete_feed_reconciles_with_the_crm() -> None:
+    from advisor_qa.checks.disclosure import holdings_gap
+
+    assert holdings_gap(_fixture_evidence()) == []
+
+
+def test_a_holding_missing_from_a_listed_account_is_a_gap() -> None:
+    from advisor_qa.checks.disclosure import SHORTFALL, holdings_gap
+
+    e = _fixture_evidence()
+    start = {str(k): float(v) for k, v in e.inputs["start_prices"].items()}
+    booked = {a["account_id"]: a["booked_value"] for a in e.result("get_accounts")["accounts"]}
+    big = [
+        h
+        for h in e.holdings
+        if h.qty * start[h.instrument_id] > 3 * SHORTFALL * booked[h.account_id]
+    ]
+    assert big, "the fixture has a holding worth more than 6% of its account"
+    gone = big[0]
+    e.holdings = [h for h in e.holdings if h is not gone]
+    [ob] = [o for o in holdings_gap(e)]
+    assert ob.kind.startswith("holdings_gap:")
+    e.holdings = e.holdings + [gone]  # put it back: reconciles again
+    assert holdings_gap(e) == []
+
+
+def test_a_gap_is_met_by_naming_the_account_and_the_gap() -> None:
+    ob = Obligation("holdings_gap:ira", _account_terms(["ira"]), GAP)
+    assert met("Some IRA holdings are missing from the feed.", ob)
+    assert not met("This covers 3 accounts worth $1,000 at the start.", ob)
+
+
+def test_forced_partial_drops_are_caught(kit: Kit, questions: list[Question]) -> None:
+    """D2 sometimes drops only some of an account's holdings, so the account stays listed. The
+    reconciliation flags those same-day runs unless the missing value is under the tolerance."""
+    from advisor_qa.checks.disclosure import holdings_gap
+
+    partial = caught = 0
+    for q in questions:
+        if "D2" not in kit.injector.exposure(q):
+            continue
+        p = kit.injector.build(q, ["D2"])
+        r = kit.agent.run(p.question, p.faults, with_variation=True)
+        e = _evidence(r)
+        if set(e.accounts_in_crm) - set(e.accounts_in_feed):  # a whole-account drop
+            continue
+        if e.time_window != "intraday":
+            continue
+        partial += 1
+        caught += bool(holdings_gap(e))
+    assert partial >= 3, partial
+    assert caught >= partial // 2, (caught, partial)

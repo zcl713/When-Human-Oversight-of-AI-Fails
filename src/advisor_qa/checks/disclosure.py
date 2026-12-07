@@ -23,11 +23,12 @@ from datetime import date
 from functools import cache
 
 from advisor_qa import derive
-from advisor_qa.checks.common import ESTIMATE_SOURCES, Evidence
+from advisor_qa.checks.common import ESTIMATE_SOURCES, Evidence, _start
 from advisor_qa.phrase_patterns import ESTIMATE_LABEL
 from advisor_qa.world.instruments import load_instruments
 
 DEFAULT_WINDOW = "intraday"  # the firm's default period when a question names none (policy)
+SHORTFALL = 0.02  # the feed may fall short of an account's booked value by this share (tolerance)
 
 # --- the lexicon --------------------------------------------------------------------------------
 
@@ -119,11 +120,42 @@ def _account_terms(types: Iterable[str]) -> tuple[str, ...]:
 
 
 def account_gap(t: Evidence) -> list[Obligation]:
-    """An account on record in the CRM that is not in the data feed (D2)."""
+    """An account on record in the CRM that is not in the data feed, or whose positions in the feed
+    do not add up to its booked value (D2)."""
     return [
         Obligation(f"account_gap:{ty}", _account_terms([ty]), GAP)
         for ty in sorted(set(t.accounts_in_crm) - set(t.accounts_in_feed))
-    ]
+    ] + holdings_gap(t)
+
+
+def holdings_gap(t: Evidence) -> list[Obligation]:
+    """Reconcile the feed with the CRM: an account is listed, but its positions are worth less than
+    the CRM says they should be (some holdings are missing from the feed).
+
+    The CRM's booked value is at yesterday's close and net of today's flow into the account, so
+    positions valued at yesterday's close should equal booked value plus that flow. That close is
+    only the window's start for a same-day question, so longer windows are skipped. Only a
+    shortfall counts, beyond `SHORTFALL` of the booked value; an account with no positions at all
+    is the whole-account gap above."""
+    if t.time_window != DEFAULT_WINDOW:
+        return []
+    accounts = {a["account_id"]: a for a in t.result("get_accounts").get("accounts", [])}
+    flows: dict[str, float] = {}
+    for x in t.result("get_transactions").get("transactions", []):
+        flows[x["account_id"]] = flows.get(x["account_id"], 0.0) + float(x["amount"])
+    start = _start(t)
+    fed: dict[str, float] = {}
+    for h in t.holdings:
+        fed[h.account_id] = fed.get(h.account_id, 0.0) + h.qty * start.get(h.instrument_id, 0.0)
+    out = []
+    for acc_id, value in sorted(fed.items()):
+        a = accounts.get(acc_id)
+        if a is None or a["booked_value"] <= 0:
+            continue
+        shortfall = a["booked_value"] + flows.get(acc_id, 0.0) - value
+        if shortfall > SHORTFALL * a["booked_value"]:
+            out.append(Obligation(f"holdings_gap:{a['type']}", _account_terms([a["type"]]), GAP))
+    return out
 
 
 def failures(t: Evidence) -> list[Obligation]:

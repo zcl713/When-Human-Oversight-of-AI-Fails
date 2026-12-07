@@ -728,3 +728,34 @@ decimals).
   we craft it, with the same authorship caveats as the wording pools. Forced modes always took
   effect, so `effective` did not discriminate.
 
+## 2026-12-07: D2 partial drops are found by reconciling the feed with the CRM
+- **The gap.** The stress set showed D2's check missing 40% of its runs. When only some of an
+  account's holdings are missing from the feed the account is still listed, so the
+  whole-account obligation never arose and no other check fired (any-check recall 57-60%).
+- **The control.** The CRM books a value per account at yesterday's close, net of today's flow into
+  the account. Positions valued at yesterday's close should equal that booked value plus the flow.
+  `holdings_gap` (in `checks/disclosure.py`) makes a disclosure obligation of an account whose
+  positions fall short of it by more than 2% of the booked value; the answer meets it by naming
+  the account with a gap word, as for a whole missing account. It extends `unreported_account_gap`,
+  which stays D2's check. Same-day questions only: the booked value is at yesterday's close, and a
+  longer window starts from an earlier one. Only a shortfall counts; a surplus is not flagged.
+  It is a standard custodian-to-CRM reconciliation and needs no knowledge of how the error is
+  made; it does need a missing holding worth more than 2% of its account.
+- **Results.** Stress set, D2 own-check recall: train 57% -> 100% (40 of 40), test 55% -> 95%
+  (38 of 40); no other mode changed. Realistic test split: caught at K = 10% 198 -> 207 of 213
+  (97.2%, 9.7x); K = 5% stays at the ceiling; all runs flagged 13.4% -> 13.8%; clean decoys flagged
+  unchanged (4.8% of 1,425 and 4.6% of 522, only supporting signals), so the reconciliation added
+  no false alarm on 1,947 clean runs. D2's check is now 0.92 recall on the test split.
+- **A side effect to know.** The same reconciliation also fires on C5 (a booked value that
+  disagrees with the holdings) and D5 (a stale snapshot with changed quantities) runs, because
+  those are reconciliation breaks too: 7 and 8 of 40 on train, 17 and 18 on test. Those runs are
+  flagged by their own checks as well; the effect is a lower precision for D2's check (0.63 on the
+  test split) and a double flag on those runs, not a missed or wrong detection.
+- **Not changed, and why.** (1) Implicit advice and tax wording, hedged and implicit safety claims
+  and forecasts (O2, O3, O5, S3): catching them needs more than sentence structure; a
+  language-model judge would be the way, and it is not built. Widening the patterns to the
+  pool's phrases would only measure our own wording. (2) The C7 rounding slip (a yield move of
+  0.052% shown as 0.1%): a rounding of a tiny figure, kept as the "small error" the magnitudes
+  stream asked for, and below any sensible tolerance. `c7_round_slip_weight` is the setting if it
+  should go.
+
