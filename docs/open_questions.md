@@ -6,25 +6,12 @@ Resolved items move to `decisions.md`.
 - **Number of households, trading days, questions per day**: recommended values are in
   `config/default.yaml` (750 / 180 / 60). Households are drawn without repeating an SCF family, and
   1,160 families qualify, so at most 1,160.
-- **Failure-rate placeholders** per Likelihood score (1 = 0.5%, 2 = 1%, 3 = 3%, 4 = 8%, 5 = 15% per
-  exposed run). Implemented as placeholders. Because many modes are exposed on most runs,
-  they give about 52% of runs an error, which caps the lift of any review at about 2x;
-  `injection.rate_scale` (or `generate --rate-scale`) scales them all. 0.2 gives about 13%.
-  What prevalence the study should assume is the open part. **Check with Lopa (LPL)** whether
-  there is a requirement or an observed error rate to target; the 0.2 used in the first
-  evaluation was our own choice, not calibrated to anything. Hints so far (decisions.md,
-  2026-11-23): the client workbook suggests seeding "1 in 50" for reviewer experiments; TRAIL's
-  research traces have errors in about 97% of traces, but on much harder tasks.
-- **Wrong tool (T1)**: built as a team-added mode on our own tool inventory (decisions.md,
-  2026-11-23). Worth showing Lopa, since it is not in the client workbook.
-- **Severity formula** for the hidden label: a placeholder is implemented (highest suite
-  severity + log10(1 + dollar error); `inject/plan.py`). The real formula is still open.
 
 ## Blocks checks and evaluation
 - **Which checks to build and how risk is computed**: v1 is in place (30 rule-based checks,
-  weighted sum). Open: an independent intent classifier instead of the rule for I1/I5, better
-  weights than suite severity, and whether checks may read more external data than the CRM
-  directory.
+  weighted sum, weights = the client test suite's severities, kept). Open: an independent intent
+  classifier instead of the rule for I1/I5, and whether checks may read more external data than
+  the CRM directory.
 - **Capacities K to test**: default 5% and 10%.
 
 ## Assumptions to confirm (not from SCF)
@@ -46,6 +33,15 @@ These are in `config/default.yaml` or `instruments.csv`. Change them if a collab
 
 ## Known gaps
 Things that work but are weaker than they look. None blocks the current pipeline.
+- **The split of errors across modes is unsourced.** The overall share is fixed at 10%
+  (decisions.md, 2026-12-06), but how it divides across modes is the placeholder weights by
+  likelihood score (1 = 0.5% ... 5 = 15% per exposed run) times one calibrated scale. Only
+  security (privacy leak 25-39%, prompt injection 8-25%, both given the attack) and tool use (up
+  to about 14%) have sourced conditional rates, and they are not used. There is no public rate
+  for the data (D), intent (I) or output (O) families. A target error rate and feed or CRM
+  data-error rates from LPL are not being pursued.
+- **The severity score is a placeholder** (highest suite severity + log10(1 + dollar error);
+  `inject/plan.py`). It is kept as it is.
 - **The truth function is checked independently on a small hand-built world and the fixture.**
   `test_truth_hand.py` (2026-12-04) covers the arithmetic: leveraged compounding, foreign and
   fund true value versus published, week-to-date across a holiday, weekends. Since 2026-11-23

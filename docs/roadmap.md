@@ -44,13 +44,16 @@ latent values give HH-004217 a true impact of exactly -$21,700.
 
 ## Run everything
 ```
-uv run python -m advisor_qa.world.build --n 750 --out data/synthetic/households
-uv run python -m advisor_qa.world.prices --out data/synthetic/prices --fred-dir data/raw/fred
-uv run python -m advisor_qa.pipeline.generate --fred-dir data/raw/fred        # about 1 minute
-uv run python -m advisor_qa.eval.evaluate --split test                         # report.md
+uv run python -m advisor_qa.world.build --n 750 --out data/synthetic/households           # needs the SCF file
+uv run python -m advisor_qa.pipeline.calibrate     # finds rate_scale for target_error_share (about 2 min)
+uv run python -m advisor_qa.pipeline.generate      # about 4 minutes; 10,800 runs, about 340 MB
+uv run python -m advisor_qa.eval.evaluate --split test                                     # report.md
 ```
-Use the same `--fred-dir` (or none) for prices and runs. `generate --rate-scale 0.2` gives about
-13% of runs an error instead of about 52% at the literal placeholder rates.
+Add `--fred-dir data/raw/fred` to `generate` and `calibrate` to use real Treasury yields (otherwise
+they are simulated). The SCF file is `SCFP2025.csv` in `data/raw/` (see `data/README.md`).
+`injection.target_error_share` (10%) is the quantity to set; `injection.rate_scale` is what the
+calibration finds (0.1426 now; 0.0742 gives 5%, 0.3125 gives 20%; the literal placeholders at
+1.0 give 52%). Re-run `calibrate` after changing the households, questions, modes or exposure.
 
 ## Interfaces (settled 2026-11-20, see decisions.md)
 1. **Price table**: `instrument_id`, date (and time for intraday), price. Mutual funds have one NAV
@@ -65,22 +68,28 @@ Use the same `--fred-dir` (or none) for prices and runs. `generate --rate-scale 
 `data/synthetic/runs/`. Each day's questions use households from the same split as the date. The
 fixture run (HH-004217, 2026-03-10 14:05) is always clean and equals `tests/fixtures/clean_run.json`.
 `advisor_qa.eval.evaluate` writes `report.md`, `report.json` and `flags.csv` per split to
-`data/synthetic/eval/`. Results on the test split (2026-11-23; read them as an upper bound, see
-"Known gaps" in open_questions.md):
+`data/synthetic/eval/<split>/`. Base case on the test split (2026-12-06; 2,160 runs, 213 with an
+injected error = 9.9%; 17.3% of all runs flagged by at least one check). Read it as closer to an
+upper bound than a neutral measurement (see "Known gaps" in open_questions.md):
 
-| `rate_scale` | runs with an error | caught at K = 5%: risk vs random | at K = 10% |
+| K | risk review catches | random review catches | lift |
 |---|---|---|---|
-| 1.0 (placeholders as written) | 53% | 108 vs 58 | 216 vs 115 |
-| 0.2 | 13% | 108 vs 14 | 216 vs 28 |
-| 0.04 (near the workbook's "1 in 50") | 3% | 65 of 65 vs 3 | 65 of 65 vs 6 |
+| 5% (108 runs) | 105 of 213 (49.3%) | 11 (5.0%) | 9.8x |
+| 10% (216 runs) | 141 of 213 (66.2%) | 21 (10.0%) | 6.6x |
+
+At K = 5% the ceiling is 108 of 213, so review is within 3 of it; at 10% it catches 141 of a possible
+213, which is where the clean-run noise and the varied wording show. Of 925 clean decoy runs 13.8%
+are flagged (almost all `tool_failure` on retried requests and `ambiguous_surname`), against 5.2%
+of other clean runs. Earlier tables (2026-11-23, no noise, fixed wording) are not comparable.
 
 ## What is left
 Roughly in order. Anyone can pick up any item.
 
-1. **Answers from Lopa (LPL)**: whether there is a target error rate for `rate_scale`, and a
-   look at the team-added T1 and our tool inventory.
-2. **Failure rates and severity**: replace the placeholders; then regenerate and re-run the
-   evaluation.
+1. ~~**Show Lopa (LPL) the team-added T1 and our tool inventory**~~ Dropped 2026-12-06 (decisions.md).
+2. ~~**Per-mode failure rates and severity**~~ Dropped 2026-12-06: the overall share is set (10%,
+   calibrated with `pipeline.calibrate`) and the split across modes and the severity formula stay
+   as placeholders; a target error rate and feed error rates from LPL are not being pursued
+   (decisions.md).
 3. ~~**Hand-calculated tests for the truth function**~~ Done 2026-12-04 (`test_truth_hand.py`;
    weekend and holiday `as_of` now snap to the last close, see decisions.md). The simulator's
    leveraged compounding is checked too (`test_leveraged_compounding.py`).
@@ -88,10 +97,11 @@ Roughly in order. Anyone can pick up any item.
    clean runs and the `effective` flag (decisions.md, 2026-12-05), errors of varying size
    (2026-12-04, magnitudes) and varied wording with pattern detection (2026-12-04, wording
    pools). Still open: (a) held-out mutation variants (tune checks on one way a mode happens,
-   evaluate on another); (b) someone other than the injector's and checks' authors reviews the
-   wording pools and the checks; (c) clean restatements in other wording, so that I1 / I5 measure
-   wording; (d) a full-dataset run and report of all of the above.
-5. **Risk score**: better weights than suite severity; a trained scorer stays out of scope for v1.
+   evaluate on another); (b) clean restatements in other wording, so that I1 / I5 measure
+   wording. No independent review of the wording pools or the checks is planned (decisions.md,
+   2026-12-06), so the results stay closer to an upper bound than a neutral measurement.
+5. ~~**Risk score**~~ Closed 2026-12-06: the weights stay the severities of the client's test suite
+   (the catalogue), and a trained scorer stays out of scope.
 6. **Rare modes**: C4, C7, O4, S1, S4 have only a handful of runs per split. Raise exposure
    (more leveraged holders, more rates / inception questions) if per-mode results are reported.
 7. **Dashboard** (`dashboard/`): move from placeholder data to `report.json` and `flags.csv`.
@@ -104,4 +114,5 @@ Roughly in order. Anyone can pick up any item.
   tested to change its run and to be caught by its check).
 - [x] The date and household splits are fixed before any checks are tuned (checks were tuned on
   train; the test split was used only for the report).
-- [ ] Failure rates and severity confirmed (placeholders now).
+- [x] Failure rates: the overall share is 10%, from published rates; the split across modes and
+  the severity formula stay as placeholders (decisions.md, 2026-12-06).

@@ -505,3 +505,63 @@ decimals).
   additional flags came from `tool_failure` on recovered retries. Variation caused no net change
   in missed cases for any check mapped to an effective mode in this sample. Of 493 configured
   mode labels, 491 had an observable effect. This sample is for characterization only.
+
+## 2026-12-06: the base case is 10% of runs with an injected error
+- **Decision.** The overall share of runs with at least one injected error is 10% (sensitivity at
+  5% and 20%). It comes from the team's review of published error rates for AI agents in advisory
+  settings (Google Doc, 2026-12-04). No source measures our exact setting (a tool-using agent
+  reading a CRM and a price feed). The closest grounded evidence puts current agents at roughly
+  3-20% of outputs wrong on narrow tasks with the data supplied: grounded summaries 2-5% (Vectara),
+  best-model tool-use failures about 14% (ToolFailBench), CRM workflow tasks about 17%
+  (CRMArena-Pro), legal RAG 17-33%. The literal placeholder rates (52% of runs) match studies of
+  consumer chatbots on open questions (45-57% wrong), not a narrow agent. The review's numbers came
+  from abstracts, leaderboards and press coverage; its FinanceBench and PrivacyLens figures were
+  to be checked in the full papers before being relied on.
+- **The overall share is the quantity to set; `rate_scale` follows.** `injection.
+  target_error_share` (0.10) is the target, and `python -m advisor_qa.pipeline.calibrate` finds
+  the `rate_scale` that gives it by bisection over all 10,800 questions (planner only, about two
+  minutes). On the 750-household world: 5% needs 0.0742, **10% needs 0.1426 (now in the
+  config)**, 20% needs 0.3125; the literal placeholders at 1.0 give 52.3%. The generated dataset
+  has 1,081 runs with an error of 10,800 (10.01%; train 9.7%, val 11.0%, test 9.9%). The
+  calibration is exact for this world; re-run it after changing the households, questions,
+  modes or exposure rules.
+- **Not done.** The split across modes is still the placeholder weights by likelihood score,
+  times one scale. The review found sourced conditional rates only for security (privacy leak
+  25-39% given sensitive data in context, prompt injection 8-25% given an injection) and tool use
+  (up to about 14%); they are not used, because they are conditional on exposure and would
+  fight an overall target. There are no usable rates for the data (D), intent (I) and output (O)
+  families, so those weights are unsourced. LPL's workbook gives "1 in 50" for seeding reviewer
+  experiments (below what the evidence supports) and a "10% error tolerance" cell (matches the
+  base case); neither is binding (see the last bullet).
+- **No independent review of the wording pools or the checks.** Decided not to arrange one. The
+  pools were written by Claude and the checks by the injectors' authors, so check performance
+  here stays closer to an upper bound than a neutral measurement.
+- **Results at the base case** (test split, used once; 2,160 runs, 213 with an error; full
+  tables in `data/synthetic/eval/test/report.md`). Review at capacity K catches 105 of 213 at
+  K = 5% (49.3%, random 5.0%, 9.8x) and 141 at K = 10% (66.2%, random 10.0%, 6.6x). At 5% that is
+  within 3 of the ceiling (108); at 10% it is well below it, so the clean-run noise and the
+  varied wording now cost something that the earlier near-perfect results (2026-11-23) hid. 17.3%
+  of all runs are flagged by at least one check. Of 925 clean decoy runs 13.8% are flagged
+  (`tool_failure` on retried requests 94, `ambiguous_surname` 38) against 5.2% of other clean
+  runs. Per-mode counts are small at 10% (train has 631 runs with an error across 31 modes);
+  O2, O5, S1, C4 and C7 have a handful or none per split, so per-mode recall is not reported
+  for them. Wording recall on train (`eval.phrasing_report`): O3 0.59 overall (direct 1.00,
+  hedged 0.58, implicit 0.17), S3 0.17, O6 0.98; I1 and I5 are still structurally 1.00.
+- **A tolerance fix found on the first full run.** The generator's audit of clean answers against
+  the truth function allowed half a cent beyond the estimation error. An unrounded clean run
+  rounds its total to cents and then rounds the error itself to cents, so the audit can be off by
+  up to a cent, and one of 10,800 runs ($67.29 against an estimation error of $67.28) tripped it.
+  The allowance is now one cent (`generate.py`); the agent's answer was right.
+- **The SCF extract.** `SCFP2025.csv` (21,800 records) was downloaded from the Federal Reserve
+  and placed in `data/raw/`; it is not committed (`data/README.md`).
+- **Dropped (2026-12-06).** We are not asking LPL for a target error rate or for feed and CRM
+  data-error rates, and not working on the severity formula. The 10% base case stands on the
+  published evidence above. The split across modes and the severity formula
+  (highest suite severity + log10(1 + dollar error)) stay as the placeholders described here and
+  in `inject/plan.py`, and are listed as known gaps in `open_questions.md`. We are also not
+  asking LPL to confirm T1 or the tool inventory; both stay as our own design (2026-11-23).
+- **Risk-score weights stay the suite's severities (2026-12-06).** We designed the errors and the
+  checks ourselves, so tuning weights on them (for example by check precision) would be
+  circular; the weights are the severities in the client's test suite (`test_catalogue.csv`),
+  and 1 for supporting checks. No change.
+

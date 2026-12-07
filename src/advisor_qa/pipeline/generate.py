@@ -109,7 +109,8 @@ def generate(
             rounding = (
                 clean_rounding_tolerance(len(clean.trace.holdings)) if clean.rounded_holdings else 0
             )
-            if err > estimate_error + rounding + 0.005001:
+            # one cent: the total is rounded to cents (0.005), and so is the error itself (0.005)
+            if err > estimate_error + rounding + 0.010001:
                 out.unexplained.append((q.run_id, err))
             out.runs[s].append(result.otel)
             out.labels[s].append(label)
