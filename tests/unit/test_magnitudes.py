@@ -437,8 +437,8 @@ def test_d2_partial_application_varies(kit: Kit) -> None:
     """D2 sometimes drops only a subset of 401k holdings instead of the entire account.
 
     When k < n: account stays in CRM; only k out of n holdings are removed from
-    get_positions (account_coverage check does not fire).
-    When k == n: entire account disappears from CRM (account_coverage fires).
+    get_positions (unreported_account_gap check does not fire).
+    When k == n: entire account disappears from CRM (unreported_account_gap fires).
     Both variants must appear across a sweep.
     """
     from advisor_qa.checks.rules import CrmDirectory, run_checks
@@ -447,13 +447,13 @@ def test_d2_partial_application_varies(kit: Kit) -> None:
     qs = _exposed(kit, "D2", n=60)
     assert qs, "no questions expose D2"
 
-    full_drop: int = 0  # k == n: account_coverage fires
+    full_drop: int = 0  # k == n: unreported_account_gap fires
     partial_drop: int = 0  # k < n: account stays in CRM, partial holdings only
 
     for q in qs:
         r = _run(kit, q, "D2")
         flags = run_checks(r.trace, r.otel, directory)
-        if flags.get("account_coverage"):
+        if flags.get("unreported_account_gap"):
             full_drop += 1
         else:
             # Partial drop: account stays in CRM (check did not fire)

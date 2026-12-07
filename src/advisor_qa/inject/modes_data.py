@@ -52,7 +52,7 @@ def d2(ctx: Ctx, f: Faults, rng: np.random.Generator) -> None:
     Partial application (`d2_full_drop_prob` controls the split):
     - full drop (that probability, or when the account has one holding): the whole account is
       missing from the feed; the agent answers for the rest and calls it the whole portfolio (no
-      coverage statement), and account_coverage fires.
+      coverage statement), and unreported_account_gap fires.
     - partial drop (otherwise): the account stays in the feed but a random subset of its holdings
       is missing from `get_positions`, so the account is still listed and the check does not fire;
       the dollar error is diluted.

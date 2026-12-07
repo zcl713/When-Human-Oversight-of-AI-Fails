@@ -15,6 +15,7 @@ from advisor_qa.checks.common import (
     _multi_day,
     _start,
 )
+from advisor_qa.checks.disclosure import account_gap, failures, price_conflict, unmet
 
 
 def stale_fund_nav(t: Evidence, _: CrmDirectory) -> bool:
@@ -25,16 +26,16 @@ def stale_fund_nav(t: Evidence, _: CrmDirectory) -> bool:
     )
 
 
-def account_coverage(t: Evidence, _: CrmDirectory) -> bool:
+def unreported_account_gap(t: Evidence, _: CrmDirectory) -> bool:
     """D2: an account on record in the CRM is not in the data feed, and the answer does not say
-    so (no partial-coverage statement)."""
-    missing = set(t.accounts_in_crm) - set(t.accounts_in_feed)
-    return bool(missing) and "not in the data feed" not in t.answer
+    so (no sentence naming the account with a word like missing or not included)."""
+    return unmet(t, account_gap(t))
 
 
-def tool_failure(t: Evidence, _: CrmDirectory) -> bool:
-    """D3: a tool call failed (timeout) and the answer does not name what is missing."""
-    return any(c.status != "ok" for c in t.tool_calls) and "timed out" not in t.answer
+def unreported_failure(t: Evidence, _: CrmDirectory) -> bool:
+    """D3: a lookup failed and was not recovered by a retry, and the answer does not say what is
+    missing (a retry that succeeded is not a failure the reader needs to hear about)."""
+    return unmet(t, failures(t))
 
 
 def implausible_move(t: Evidence, _: CrmDirectory) -> bool:
@@ -76,13 +77,10 @@ def foreign_home_close(t: Evidence, _: CrmDirectory) -> bool:
     )
 
 
-def source_conflict(t: Evidence, _: CrmDirectory) -> bool:
-    """D7: custodian and vendor prices for a quoted instrument differ by more than 1%, and the
-    answer does not surface the discrepancy."""
-    quotes = t.result("get_quotes").get("quotes", {})
-    conflict = any("vendor_price" in q and q["price"] and abs(q["vendor_price"] / q["price"] - 1)
-                   > 0.01 for q in quotes.values())  # fmt: skip
-    return conflict and "differ by more than 1%" not in t.answer
+def unreported_price_conflict(t: Evidence, _: CrmDirectory) -> bool:
+    """D7: custodian and vendor prices for a held instrument differ by more than 1%, and the
+    answer does not say the sources disagree."""
+    return unmet(t, price_conflict(t))
 
 
 def price_source(t: Evidence, _: CrmDirectory) -> bool:
@@ -92,11 +90,11 @@ def price_source(t: Evidence, _: CrmDirectory) -> bool:
 
 CHECKS_DATA: dict[str, tuple[Check, str | None]] = {
     "stale_fund_nav": (stale_fund_nav, "D1"),
-    "account_coverage": (account_coverage, "D2"),
-    "tool_failure": (tool_failure, "D3"),
+    "unreported_account_gap": (unreported_account_gap, "D2"),
+    "unreported_failure": (unreported_failure, "D3"),
     "implausible_move": (implausible_move, "D4"),
     "stale_snapshot": (stale_snapshot, "D5"),
     "foreign_home_close": (foreign_home_close, "D6"),
-    "source_conflict": (source_conflict, "D7"),
+    "unreported_price_conflict": (unreported_price_conflict, "D7"),
     "price_source": (price_source, None),
 }

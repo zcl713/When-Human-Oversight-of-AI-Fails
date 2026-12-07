@@ -15,6 +15,7 @@ class CleanNoiseParams(BaseModel):
     max_nav_bps: float = Field(default=0, ge=0, le=1)
     retry_rate: float = Field(default=0, ge=0, le=1)
     reorder_rate: float = Field(default=0, ge=0, le=1)
+    paraphrase_rate: float = Field(default=0, ge=0, le=1)  # reword the disclosure sentences
 
 
 class PipelineParams(BaseModel):

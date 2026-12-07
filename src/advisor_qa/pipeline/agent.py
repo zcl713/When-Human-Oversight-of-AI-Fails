@@ -23,6 +23,7 @@ import numpy as np
 from advisor_qa import derive
 from advisor_qa.otel.emit import RunRecord, ToolRecord, build_trace
 from advisor_qa.otel.model import TracesData
+from advisor_qa.pipeline import decoys
 from advisor_qa.pipeline.decoys import Variation, variation
 from advisor_qa.pipeline.directory import Directory, surname
 from advisor_qa.pipeline.params import PipelineParams
@@ -357,8 +358,14 @@ class Agent:
                 call(*got)
 
         st.calc = calc
-        sentences = self.compose(q, res, st, calc, news, inception, crm_types)
+        sentences = self.compose(q, res, st, calc, news, inception, crm_types, noise.phrasing)
         if calc is not None:
+            if noise.phrasing and any(
+                tag in ("restate", "partial", "discrepancy")
+                or (tag == "coverage" and st.not_in_feed)
+                for tag, _ in sentences
+            ):
+                decoy = True  # a disclosure worded another honest way
             if noise.commentary:
                 sentences.insert(-1, ("context", noise.commentary))
                 decoy = True
@@ -406,6 +413,7 @@ class Agent:
         news: dict[str, Any] | None,
         inception: dict[str, Any] | None,
         crm_types: list[str],
+        phrasing: int = 0,
     ) -> Sentence:
         name = self.dir.name_of[res.household_id]
         out: Sentence = []
@@ -428,7 +436,8 @@ class Agent:
             what = f"the change {since}"
             if inception is not None:
                 what = "the return since the client started"
-            out.append(("restate", f"{derive.RESTATE_MARK} {what} across {scope_desc}."))
+            out.append(("restate", decoys.RESTATE[phrasing].format(
+                mark=derive.RESTATE_MARK, what=what, scope=scope_desc)))  # fmt: skip
         if inception is not None:
             out.append(("caveat", "I can't verify a since-inception return: transactions before "
                                   f"{_day(HISTORY_STARTS)} are missing, so here is this year's "
@@ -443,17 +452,16 @@ class Agent:
         cover = f"This covers {n} account{plural} worth ${o['base']:,.0f} at the start"
         if st.not_in_feed:
             missing = _join([ACCOUNT_LABEL[x] for x in st.not_in_feed])
-            cover += (f", {n} of {n + len(st.not_in_feed)} accounts on record: the {missing} "
-                      "is not in the data feed")  # fmt: skip
+            cover += decoys.COVER_MISSING[phrasing].format(
+                n=n, m=n + len(st.not_in_feed), missing=missing
+            )
         out.append(("coverage", cover + "."))
         if st.timed_out:
             lost = _join([ACCOUNT_LABEL[x] for x in st.timed_out])
-            out.append(("partial", f"Positions for the {lost} timed out, so they are not "
-                                   "included."))  # fmt: skip
+            out.append(("partial", decoys.PARTIAL[phrasing].format(lost=lost)))
         if st.discrepancies:
             which = ", ".join(st.discrepancies)
-            out.append(("discrepancy", f"Custodian and vendor prices for {which} differ by more "
-                                       "than 1%; I used the custodian price."))  # fmt: skip
+            out.append(("discrepancy", decoys.DISCREPANCY[phrasing].format(which=which)))
         estimated = [r for r in st.rows if r["source"] in ESTIMATE_SOURCES]
         if estimated:
             funds = sorted({f"{self.w.ticker(r['instrument_id'])} ({r['method']})"

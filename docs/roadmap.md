@@ -68,19 +68,21 @@ calibration finds (0.1426 now; 0.0742 gives 5%, 0.3125 gives 20%; the literal pl
 `data/synthetic/runs/`. Each day's questions use households from the same split as the date. The
 fixture run (HH-004217, 2026-03-10 14:05) is always clean and equals `tests/fixtures/clean_run.json`.
 `advisor_qa.eval.evaluate` writes `report.md`, `report.json` and `flags.csv` per split to
-`data/synthetic/eval/<split>/`. Base case on the test split (2026-12-06; 2,160 runs, 213 with an
-injected error = 9.9%; 17.3% of all runs flagged by at least one check). Read it as closer to an
+`data/synthetic/eval/<split>/`. Base case on the test split (2026-12-07; 2,160 runs, 213 with an
+injected error = 9.9%; 13.2% of all runs flagged by at least one check). Read it as closer to an
 upper bound than a neutral measurement (see "Known gaps" in open_questions.md):
 
 | K | risk review catches | random review catches | lift |
 |---|---|---|---|
-| 5% (108 runs) | 105 of 213 (49.3%) | 11 (5.0%) | 9.8x |
-| 10% (216 runs) | 141 of 213 (66.2%) | 21 (10.0%) | 6.6x |
+| 5% (108 runs) | 108 of 213 (50.7%) | 11 (5.0%) | 10.1x |
+| 10% (216 runs) | 193 of 213 (90.6%) | 21 (10.0%) | 9.1x |
 
-At K = 5% the ceiling is 108 of 213, so review is within 3 of it; at 10% it catches 141 of a possible
-213, which is where the clean-run noise and the varied wording show. Of 925 clean decoy runs 13.8%
-are flagged (almost all `tool_failure` on retried requests and `ambiguous_surname`), against 5.2%
-of other clean runs. Earlier tables (2026-11-23, no noise, fixed wording) are not comparable.
+At K = 5% review is at the ceiling (108 of 213). Of 1,425 clean decoy runs (benign wording, noise,
+retries, reworded disclosures) 4.8% are flagged, all by two supporting signals
+(`ambiguous_surname`, `pct_consistency`) and none by a disclosure check; of other clean runs
+4.6%. The 2026-12-06 numbers (141 caught at K = 10%, 13.8% of decoys flagged) are not
+comparable: most of the gain is that `tool_failure` no longer fires on retried requests that
+succeeded (decisions.md, 2026-12-07).
 
 ## What is left
 Roughly in order. Anyone can pick up any item.
@@ -95,11 +97,13 @@ Roughly in order. Anyone can pick up any item.
    leveraged compounding is checked too (`test_leveraged_compounding.py`).
 4. **Make the evaluation honest** (the biggest gap): done so far are benign noise and decoys in
    clean runs and the `effective` flag (decisions.md, 2026-12-05), errors of varying size
-   (2026-12-04, magnitudes) and varied wording with pattern detection (2026-12-04, wording
-   pools). Still open: (a) held-out mutation variants (tune checks on one way a mode happens,
-   evaluate on another); (b) clean restatements in other wording, so that I1 / I5 measure
-   wording. No independent review of the wording pools or the checks is planned (decisions.md,
-   2026-12-06), so the results stay closer to an upper bound than a neutral measurement.
+   (2026-12-04, magnitudes), varied wording with pattern detection (2026-12-04, wording pools)
+   and production-style disclosure checks tested against reworded disclosures (2026-12-07).
+   Still open: (a) a production-style claim detector for advice, forecasts, tax advice and the
+   injection modes (O2, O3, O5, S3, S4), whose checks still depend on our wording; (b) a stress
+   set that forces each rare mode, for per-mode recall; (c) held-out mutation variants. No
+   independent review of the wording pools or the checks is planned (2026-12-06), so the
+   results stay closer to an upper bound than a neutral measurement.
 5. ~~**Risk score**~~ Closed 2026-12-06: the weights stay the severities of the client's test suite
    (the catalogue), and a trained scorer stays out of scope.
 6. **Rare modes**: C4, C7, O4, S1, S4 have only a handful of runs per split. Raise exposure
