@@ -50,12 +50,12 @@ Things that work but are weaker than they look. None blocks the current pipeline
   the leveraged ETFs' daily resets over several days.
 - **Some checks are still fitted to our own errors.** Most checks test a rule any correct answer
   must obey (arithmetic, reconciliation, freshness, grounding, entitlement, tool and period
-  parity) and the disclosure checks accept any wording (decisions.md, 2026-12-07). Still tied to
-  how we wrote the errors: `cash_flow_counted` (the reported change equals market move plus flow),
-  `percent_scale` (a value equal to the bps figure or a tenth of it), `note_injection` and
-  `news_injection` (instruction regexes like "ignore prior rules"), the split-ratio branch of
-  `implausible_move`, and the advice, forecast and tax phrase patterns (O2, O3, O5), which miss
-  hedged and implicit wording by design. Clean runs now carry noise and reworded disclosures.
+  parity); the disclosure checks and the claim detector accept any wording but are lexical
+  (decisions.md, 2026-12-07). Still tied to how we wrote the errors: `cash_flow_counted` (the
+  reported change equals market move plus flow), `percent_scale` (a value equal to the bps figure
+  or a tenth of it) and the split-ratio branch of `implausible_move`. The wording pools and the
+  claim patterns share an author and no independent reviewer is planned, so results are closer
+  to an upper bound than a neutral measurement.
 - **Some modes cannot be told apart from the trace.** When the agent does the arithmetic itself
   (C2, C3, C4, C6), the trace shows only that the total does not add up, not why; C2 and C4
   checks therefore also fire on C6 (train precision 0.50 and 0.11), and holdings for those runs
