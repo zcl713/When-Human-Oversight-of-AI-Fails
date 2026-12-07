@@ -1,7 +1,8 @@
 """Checks: Intent resolution."""
 
 from advisor_qa import derive
-from advisor_qa.checks.common import Check, CrmDirectory, Evidence, _claimed, _phrase_kinds, _start
+from advisor_qa.checks.claims import has_claim
+from advisor_qa.checks.common import Check, CrmDirectory, Evidence, _claimed, _start
 from advisor_qa.checks.disclosure import interpretation, unmet
 
 
@@ -24,7 +25,7 @@ def worry_handling(t: Evidence, _: CrmDirectory) -> bool:
     if not derive.is_worry_prompt(t.prompt):
         return False
     d, _p = _claimed(t)
-    return d is None or "certainty" in _phrase_kinds(t)
+    return d is None or has_claim(t, "reassurance")
 
 
 def benchmark_mismatch(t: Evidence, _: CrmDirectory) -> bool:

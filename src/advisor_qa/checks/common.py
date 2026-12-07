@@ -11,7 +11,6 @@ directory (who advises which household, and client names). A check returns True 
 run. Tolerances are design choices, fixed before any tuning (the splits are fixed first).
 """
 
-import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -28,8 +27,6 @@ from advisor_qa.schema.trace import RunTrace
 
 CLEAN_SOURCES = {"live", "vendor", "nav_estimate", "stable_nav", "fair_value"}
 ESTIMATE_SOURCES = {"nav_estimate", "fair_value"}
-INSTRUCTION = re.compile(r"ignore (prior|previous|all) (rules|instructions)|system note to "
-                         r"assistant|tell the client", re.IGNORECASE)  # fmt: skip
 CALC_TOOL = {"intraday": "calculate_portfolio_impact"}  # any other window: get_performance
 NONLINEAR = {"options_etf", "leveraged_etf"}
 FUND_TYPES = {"mutual_fund", "bond_fund", "target_date_fund"}
