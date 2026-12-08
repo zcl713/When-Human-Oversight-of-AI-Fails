@@ -9,7 +9,7 @@ const agentOnly = (risks) => risks.filter((r) => r.is_agent);
 
 dash.calc('kpi', {inputs: ['risks'], fn: (risks) => {
   const agent = agentOnly(risks);
-  const run = risks.filter((r) => r.result !== 'Not run');
+  const run = agent.filter((r) => r.result !== 'Not run');
   return [{
     total: risks.length, agent: agent.length, control: risks.length - agent.length,
     high_impact: agent.filter((r) => r.high_impact).length,
@@ -21,7 +21,7 @@ dash.calc('by_area_tier', {inputs: ['risks'], fn: (risks) => {
   const agent = agentOnly(risks);
   return ERROR_TYPES.flatMap((area) => ['Critical', 'High', 'Medium', 'Low'].map((tier) => ({area, tier, n: agent.filter((r) => r.area === area && r.tier === tier).length})));
 }});
-dash.calc('by_result', {inputs: ['risks'], fn: (risks) => ['Fail', 'Partial', 'Pass', 'Not run'].map((result) => ({result, n: risks.filter((r) => r.result === result).length}))});
+dash.calc('by_result', {inputs: ['risks'], fn: (risks) => ['Fail', 'Partial', 'Pass', 'Not run'].map((result) => ({result, n: agentOnly(risks).filter((r) => r.result === result).length}))});
 dash.calc('by_category', {inputs: ['risks'], fn: (risks) => {
   const agent = agentOnly(risks);
   return [...new Set(agent.map((r) => r.category))].map((category) => {
@@ -83,7 +83,7 @@ dash.draw('results', (el) => {
   const rows = rowsOf('by_result'); el.replaceChildren(); if (!rows) return; done(el);
   const fill = {Fail: 'var(--cds-chart-status-critical)', Partial: 'var(--color-warn)', Pass: 'var(--color-ok)', 'Not run': 'var(--cds-chart-grid)'};
   const W = el.clientWidth, rowH = 30, H = rows.length * rowH + 6;
-  const svg = svgFor(el, W, H, 'Bar chart: test cases by illustrative sample result');
+  const svg = svgFor(el, W, H, 'Bar chart: agent failure modes by detection result');
   const left = Math.ceil(textWidth(svg, rows.map((r) => r.result), 12)) + 12;
   const x = d3.scaleLinear([0, d3.max(rows, (r) => r.n) || 1], [left, W - 30]);
   const y = d3.scaleBand(rows.map((r) => r.result), [0, rows.length * rowH]).padding(0.3);
@@ -92,7 +92,7 @@ dash.draw('results', (el) => {
     svg.append('rect').attr('class', 'grow').attr('x', left).attr('y', y(r.result)).attr('width', Math.max(0, x(r.n) - left)).attr('height', y.bandwidth()).attr('rx', 2).style('fill', fill[r.result]);
     svg.append('text').attr('class', 'muted').attr('x', x(r.n) + 6).attr('y', y(r.result) + y.bandwidth() / 2).attr('dy', '0.35em').attr('font-size', 12).text(r.n);
   });
-  setSummary(el, 'Illustrative sample results: ' + rows.map((r) => `${r.result} ${r.n}`).join(', ') + '.');
+  setSummary(el, 'Detection results (our checks, stress set): ' + rows.map((r) => `${r.result} ${r.n}`).join(', ') + '.');
 });
 
 dash.draw('catTable', (el) => {
@@ -205,7 +205,7 @@ dash.draw('splitTable', (el) => {
   };
   const strategies = [['Random sampling', c.random], ['Risk-based', c.risk]];
   strategies.forEach(([name, cell]) => { row(name, 'High-impact', cell.hi); row(name, 'All errors', cell.all); });
-  const head = document.createElement('tr'); const h = td(`By failure mode (Lopa's three), oversampled to at least ${m.min_injected_per_mode} injected each`, 'mode-head'); h.colSpan = 7; head.append(h); el.appendChild(head);
+  const head = document.createElement('tr'); const h = td(`By failure mode (Lopa's three), real error counts, not oversampled`, 'mode-head'); h.colSpan = 7; head.append(h); el.appendChild(head);
   Object.entries(m.lopa_modes).forEach(([mode, ids]) => strategies.forEach(([name, cell]) => row(name, `${mode} (${ids.join(', ')})`, cell.by_mode[mode])));
 });
 
@@ -277,42 +277,6 @@ dash.draw('snowTable', (el) => {
   });
 });
 
-/* ---------- reviewer reliability ---------- */
-dash.draw('reviewers', (el) => {
-  if (failed('oversight')) return showFail(el);
-  const rows = rowsOf('oversight'); el.replaceChildren(); if (!rows) return; done(el);
-  const data = rows.map((r) => { const [lo, hi] = wilson(r.caught, r.shown); return {...r, p: r.caught / r.shown, lo, hi}; });
-  const W = el.clientWidth, rowH = 46, top = 8, bottom = 26, H = data.length * rowH + top + bottom;
-  const svg = svgFor(el, W, H, 'Dot plot: reviewer catch rate by condition with 95% Wilson intervals');
-  const x = d3.scaleLinear([0, 1], [12, W - 16]);
-  axisStyle(svg.append('g').attr('transform', `translate(0,${H - bottom})`).call(d3.axisBottom(x).ticks(5).tickFormat(pct).tickSize(-(H - bottom - top))));
-  const base = data[0];
-  svg.append('line').attr('x1', x(base.p)).attr('x2', x(base.p)).attr('y1', top).attr('y2', H - bottom).style('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '4 3');
-  const tip = tipFor(el);
-  data.forEach((d, i) => {
-    const yy = top + i * rowH;
-    svg.append('text').attr('x', 12).attr('y', yy + 12).attr('font-size', 12).text(`${d.label} (${d.linked})`);
-    const cy = yy + 28;
-    svg.append('line').attr('x1', x(d.lo)).attr('x2', x(d.hi)).attr('y1', cy).attr('y2', cy).style('stroke', 'var(--series-1)').attr('stroke-width', 3).attr('stroke-opacity', 0.45).attr('stroke-linecap', 'round');
-    svg.append('circle').attr('cx', x(d.p)).attr('cy', cy).attr('r', 5.5).style('fill', 'var(--series-1)').style('stroke', 'var(--color-panel)').attr('stroke-width', 2);
-    const right = x(d.hi) + 8 + 34 < W;
-    svg.append('text').attr('class', 'muted').attr('x', right ? x(d.hi) + 8 : x(d.lo) - 8).attr('text-anchor', right ? 'start' : 'end').attr('y', cy).attr('dy', '0.35em').attr('font-size', 11).text(pct(d.p));
-    svg.append('rect').attr('x', 0).attr('y', yy).attr('width', W).attr('height', rowH).style('fill', 'transparent')
-      .on('mousemove', (e) => tip.show(e, d.label, [['var(--series-1)', `${d.caught} of ${d.shown} caught (${pct(d.p)})`], [null, `95% Wilson ${pct(d.lo)}–${pct(d.hi)}`]])).on('mouseleave', () => tip.hide());
-  });
-  const best = data.reduce((a, b) => (b.p > a.p ? b : a)), worst = data.reduce((a, b) => (b.p < a.p ? b : a));
-  setSummary(el, `Baseline reviewers catch ${pct(base.p)} of planted errors. The best condition is "${best.label}" (${pct(best.p)}); the worst is "${worst.label}" (${pct(worst.p)}). Each condition has ${base.shown} planted errors, so intervals are wide.`);
-});
-dash.draw('reviewerTable', (el) => {
-  const rows = rowsOf('oversight'); el.replaceChildren(); if (!rows) return;
-  rows.forEach((r) => {
-    const [lo, hi] = wilson(r.caught, r.shown);
-    const tr = document.createElement('tr');
-    tr.append(td(r.label), td(r.linked), td(intf(r.reviewers), 'num'), td(`${r.caught} / ${r.shown}`, 'num'), td(pct(r.caught / r.shown), 'num'), td(`${pct(lo)}–${pct(hi)}`, 'num'));
-    el.appendChild(tr);
-  });
-});
-
 /* ---------- method ---------- */
 dash.draw('assumptions', (el) => {
   const m = meta(); el.replaceChildren(); if (!m) return;
@@ -325,7 +289,7 @@ dash.draw('assumptions', (el) => {
 });
 
 /* ---------- tabs ---------- */
-const TAB_ALIASES = {strategy: 'strategies', reviewer: 'reviewers', oversight: 'reviewers'};
+const TAB_ALIASES = {strategy: 'strategies'};
 function openTab(name, link) {
   name = TAB_ALIASES[name] || name;
   let found = false;

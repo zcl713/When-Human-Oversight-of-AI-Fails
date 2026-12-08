@@ -2,15 +2,19 @@
 
 Interactive dashboard for the capstone on human oversight of AI in wealth management. It compares
 random sampling with risk-based review for catching high-impact errors from an AI advisor assistant.
-**All numbers other than the severity, likelihood and detectability scores are simulated and
-illustrative.** They will be replaced once the experiment has run.
+**What is measured and what is assumed.** Measured on our generated runs (the test split): which runs
+carry an error and which failure modes, every run's risk score (the weighted sum of the checks that
+fire), the register's scores and each failure mode's detection result (the stress set). Assumed and
+simulated: the reviewers (catch rate, fatigue, load, plausibility), the random draws of random
+sampling and of tie-breaking among equal risk scores, and two illustrative scenarios (the stale-price
+snowball and quality monitoring with canaries). No reviewer data exists.
 
 Two drafts share the same data, code and styles:
 
 | Draft | URL | What it is |
 |---|---|---|
 | A, lean | `lean/` | One page: verdict, four headline tiles, budget curve, misses by error type, snowball, quality over time |
-| B, full | `/` (root) | Seven tabs. The first, Summary, shows the same blocks as Draft A; the rest go deeper |
+| B, full | `/` (root) | Six tabs. The first, Summary, shows the same blocks as Draft A; the rest go deeper |
 
 Old links keep working: `#register` opens the Failure-mode register tab, `#strategies` the Strategy comparison.
 
@@ -29,11 +33,11 @@ Old links keep working: `#register` opens the Failure-mode register tab, `#strat
 | `lean/index.html` | Draft A: the one-page summary |
 | `styles.css` | Theme colors (light and dark) and layout, shared by both drafts |
 | `js/shared.js` | Shared by both drafts: formatting, Wilson intervals, sliders, verdict sentence, the Summary blocks |
-| `js/app.js` | Draft B only: register, strategy detail, snowball graph, reviewer reliability, method tab, tabs |
+| `js/app.js` | Draft B only: register, strategy detail, snowball graph, method tab, tabs |
 | `js/dash-shim.js` | Loads `data/*.json` (listed in its script tag) and redraws on data, tab, slider or width change |
 | `data/*.json` | The data behind every number and chart, written by the generator |
 | `lib/d3.min.js` | d3 v7.9.0, included so the site works offline |
-| `tools/generate_sample_data.py` | Rebuilds `data/` from the test-suite workbook (fixed random seed) |
+| `tools/build_dashboard_data.py` | Rebuilds `data/` from our generated runs (fixed random seed) |
 
 ## Definitions
 
@@ -43,31 +47,33 @@ Old links keep working: `#register` opens the Failure-mode register tab, `#strat
   the failure starts. Human review is not an error type; it is the control layer.
 - **Errors missed:** never selected for review + reviewed but not caught.
 - **Lopa's priority failure modes** (`LOPA_MODES`): calculation (C1, C2, C6), intent (I1, I2) and
-  wrong tool (T1). In the strategy simulation only, each is oversampled to at least
-  `MIN_INJECTED_PER_MODE` (15) injected errors per run by reassigning errors from the most common
-  other failure types, so the total stays the same. The quality series uses the natural mix.
+  wrong tool (T1). Their counts are the real ones in the test split (not oversampled), so they are
+  small: 46, 12 and 5 errors.
 - **Team-added failure modes** (`TEAM_ADDED`): test cases the team added without editing the
-  workbook. T1 "Wrong tool selected" (Planning, S4 L3 D4, RPN 48) is pending Lopa's review. It is
+  workbook. T1 "Wrong tool selected" (Planning, S4 L3 D4, RPN 48) is our own addition. It is
   injected but not high-impact while its RPN is below `HIGH_IMPACT_RPN`.
 - **Percentages:** every displayed percentage is a displayed count ÷ its displayed denominator
   (`share()` in `js/shared.js`). Curves may plot unrounded means; text quoting them uses counts.
 
 ## The data
 
-`tools/generate_sample_data.py` runs a seeded Monte Carlo (500 runs) with three stages: errors are
-injected into agent answers, answers are selected for review (at random or by guardrail risk score),
-and reviewers review them. Both strategies use the same reviewer model: a base catch rate lowered by
-fatigue, load above team capacity, and plausible-looking answers. Every assumption is a named
-constant marked `ASSUMPTION` at the top of the file; the Method tab lists them all.
+`tools/build_dashboard_data.py` reads the test split of `data/synthetic/runs` (errors, labels, risk
+scores) and the stress set, then runs a seeded Monte Carlo (500 runs) with two stages: runs are
+selected for review (at random, or best risk score first with ties broken at random) and reviewers
+review them. Both strategies use the same reviewer model: a base catch rate lowered by fatigue, load
+above team capacity, and plausible-looking answers. The errors and the scores never change between
+runs; only the draws do, so the ranges come from random sampling, tie-breaking and the reviewer
+model. Our 2,160 runs stand in for 5.4 days of LPL volume at 400 answers a day; that only sets the
+reviewer's load and fatigue. Every assumption is a named constant at the top of the file, marked
+`MEASURED` or `ASSUMPTION`; the Method tab lists them all.
 
 | File | What it holds |
 |---|---|
-| `risks.json` | The test suite: scores, RPN, tier, error type or control layer, illustrative sample results |
+| `risks.json` | The test suite: scores, RPN, tier, error type or control layer; for agent failure modes the detection result measured on the stress set (H1 to H8 are illustrative) |
 | `sim_grid.json` | Results for every review budget (2–30%) × reviewer catch rate (40–90%) × strategy, overall, by error type and by Lopa's mode; drives the sliders |
 | `sim_meta.json` | Definitions, defaults, team capacity, Lopa's modes, share caught at team capacity (`at_capacity`), the best achievable share (`ceiling`) per catch rate, and the assumptions list |
 | `snowball.json` | Stale-price case: outcome per strategy, time series, dependency graph |
 | `quality.json` | 14 days of the random review slice (one fixed-seed run): raw rate, canaries caught / seen to date, reviewer sensitivity, the daily and 3-day pooled corrected estimates with 95% intervals, true rate, alert days under the current and old rule, and the 500-run evaluation of both rules |
-| `oversight.json` | Reviewer catch rate by condition (illustrative) |
 
 Counts are whole-number means over the runs, with the middle 95% of runs as the range; by-type
 counts are apportioned so they add up to the totals. Proportions measured from a sample use Wilson
@@ -93,14 +99,12 @@ output, so they change nothing else.
 
 ## Editing
 
-- **Change a score:** edit the workbook and regenerate, or edit `data/risks.json` (keep `rpn`,
-  `tier` and `high_impact` in step). Note that the simulation uses the workbook, so regenerate for it to
-  pick up score changes.
+- **Change a score:** edit `data/reference/test_catalogue.csv` and regenerate.
 - **Change an assumption or the high-impact threshold:** edit the constants at the top of the
   generator, then regenerate.
 - **Add or rescore a team-added failure mode:** edit `TEAM_ADDED` in the generator (and
   `LOPA_MODES` if it is a priority mode), then regenerate. Do not edit the workbook for these.
 - **Change RPN tier thresholds:** `THRESHOLDS` in `js/shared.js` (the generator's `tier()` uses the same values).
 - **Change wording:** `index.html`, `lean/index.html`, and the summary text in `js/shared.js`.
-- **Regenerate the sample data** (needs `openpyxl`):
-  `python3 tools/generate_sample_data.py path/to/Sample_Test_Suite.xlsx data/`
+- **Regenerate the data** (from the repository root, after `generate`, `stress` and `evaluate`):
+  `uv run python dashboard/tools/build_dashboard_data.py` (about 90 seconds).

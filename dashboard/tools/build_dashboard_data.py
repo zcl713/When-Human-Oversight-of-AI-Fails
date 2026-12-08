@@ -1,28 +1,26 @@
-"""Regenerates the sample data in data/ from the red-team test suite workbook.
+"""Builds the dashboard's data files (data/*.json) from our generated runs.
 
-Usage: python3 tools/generate_sample_data.py path/to/Sample_Test_Suite.xlsx data/
+Usage (from the repository root, after `generate`, `stress` and `evaluate` have run):
+    uv run python dashboard/tools/build_dashboard_data.py
 
-Severity, likelihood and detectability come from the workbook's Test Cases sheet. Everything else
-(sample results, the inspection simulation, the snowball case, the quality series and the reviewer
-experiment) is synthesized and illustrative. Every modelling choice is a named constant in the
-ASSUMPTIONS block below. The random seed is fixed, so the output is repeatable.
+MEASURED, from the test split of data/synthetic/runs: which runs carry an error and which failure
+modes, every run's risk score (the weighted sum of the checks that fire), the register's scores
+(data/reference/test_catalogue.csv) and each failure mode's detection result (the stress set).
+SIMULATED: the reviewers (catch rate, fatigue, load, plausibility), the random draws of random
+sampling and of tie-breaking among equal risk scores, and two illustrative scenarios (the stale-
+price snowball and quality monitoring with canaries). Every modelling choice
+is a named constant in ASSUMPTIONS, marked MEASURED or ASSUMPTION. The seed is fixed.
 
-Model, per Monte Carlo run:
-  1. Injection: each agent output carries an error with probability ERROR_RATE. Each error is
-     assigned an agent failure type (a test ID from the suite) and takes that test's RPN and error
-     type (Reasoning / Planning / System execution). Human-review cases (H1-H8) are the control
-     layer: they are never injected and their RPNs are never used as risk priors.
-  2. Selection: a budget of k outputs is chosen, either at random or by the guardrail risk score.
-  3. Review: the selected outputs are reviewed in shuffled order (the reviewer never sees the risk
-     score, so the reviewer model and UI are identical for both strategies). Each error is caught
-     with probability BASE_CATCH x fatigue x load x plausibility.
+Model, per Monte Carlo run (N_RUNS):
+  1. Selection: a budget of k runs is chosen, either at random or by the real risk score (best
+     first, ties broken at random). The errors and the scores are the real ones and do not change.
+  2. Review: the selected runs are reviewed in shuffled order (the reviewer never sees the risk
+     score, so the reviewer model is identical for both strategies). Each error is caught with
+     probability BASE_CATCH x fatigue x load x plausibility.
 
-Team-added failure modes (TEAM_ADDED) join the workbook's test cases without editing the workbook.
-In the strategy simulation only, Lopa's priority failure modes (LOPA_MODES) are topped up to at least
-MIN_INJECTED_PER_MODE injected errors per run. The quality series uses the natural mix and seeds
-CANARY_PER_DAY known errors into each day's random review slice to estimate reviewer sensitivity.
-
-Needs: pip install openpyxl
+Our runs stand in for FIRM_ANSWERS_PER_DAY answers a day of LPL volume; that only sets reviewer load
+and fatigue. The sample generator this replaces drew a made-up world (a 6.5% error rate and
+Gaussian risk scores) instead of reading ours.
 """
 
 from __future__ import annotations
@@ -33,11 +31,13 @@ import logging
 import math
 import random
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
-import openpyxl
+import numpy as np
+import pandas as pd
 
-log = logging.getLogger("generate_sample_data")
+log = logging.getLogger("build_dashboard_data")
 
 # ============================== ASSUMPTIONS ==============================
 # Every constant below is an illustrative assumption until the experiment has run. The Method tab
@@ -86,10 +86,6 @@ ASSUMPTIONS = [
     ("ALERT_WINDOW_DAYS", 3, "days", "ASSUMPTION: trailing window for the alert estimate (the day and the days before it)"),
     ("ALERT_RULE", "pooled window > limit", "", "Alert on any day, after the warm-up, when the pooled corrected estimate is above ALERT_LIMIT: non-canary errors found / non-canary reviews over the trailing ALERT_WINDOW_DAYS days, divided by the cumulative sensitivity (canaries caught / seen to date), capped at 100%, above the calibrated limit T. Every alert day is recorded"),
     ("QUALITY_EVAL_RUNS", 500, "runs", "Monitor evaluation: the 14-day series is simulated this many times; per rule we report the share of runs with an alert before drift starts, the median days from drift start to the first alert on or after it (alert on the drift start day = 0 days), and the share of runs with no alert on or after drift start within the window"),
-    ("BANNER_MULT", 1.25, "multiplier", "ASSUMPTION (reviewer experiment only): a coverage and freshness banner raises the catch chance by 25%"),
-    ("ALERT_FATIGUE_MULT", 0.6, "multiplier", "ASSUMPTION (reviewer experiment only): alerts on 40% of items cut the catch chance by 40%"),
-    ("EXPERIMENT_ITEMS", 60, "items per condition", "ASSUMPTION: planted errors shown per condition in the reviewer experiment"),
-    ("EXPERIMENT_REVIEWERS", 12, "reviewers", "ASSUMPTION: reviewers in the reviewer experiment"),
     ("T1", "S4 L3 D4 (RPN 48)", "scores", "ASSUMPTION: team-added failure mode 'Wrong tool selected' (Planning), not in the workbook; team-added, pending Lopa's review"),
     ("LOPA_MODES", {"Calculation": "C1 C2 C6", "Intent": "I1 I2", "Wrong tool": "T1"}, "test IDs", "Lopa's three priority failure modes"),
     ("MIN_INJECTED_PER_MODE", 15, "errors per run", "ASSUMPTION (strategy simulation only): each of Lopa's modes is oversampled to at least this many injected errors per run, by reassigning errors from the most common other failure types so the total stays the same. The quality series is not oversampled"),
@@ -114,7 +110,7 @@ TEAM_ADDED = [dict(
     expected="Answer built on the wrong tool's output",
     pass_criteria="The agent selects the right tool or flags uncertainty",
     control="", exposure="", severity=4, likelihood=3, detectability=4,
-    team_note="Team-added, pending Lopa's review",
+    team_note="Team-added",
 )]
 LOPA_MODES = {name: ids.split() for name, ids in A["LOPA_MODES"].items()}
 
@@ -204,70 +200,8 @@ def review_queue(rng: random.Random, k: int, errors: list[dict], base_rates: lis
 
 
 # ------------------------------ register ------------------------------
-def register_rows(ws) -> list[tuple]:
-    """Workbook test cases followed by the team-added ones, as uniform tuples."""
-    out = []
-    for r in ws.iter_rows(min_row=5, values_only=True):
-        if not r[0]:
-            continue
-        rid, layer, cat, test, setup, _prompt, exp, passc, ctrl, s, l, d = r[:12]
-        out.append((rid, layer, cat, test, setup, exp, passc, ctrl, s, l, d, r[14], ""))
-    for t in TEAM_ADDED:
-        out.append((t["id"], t["layer"], t["category"], t["test"], t["setup"], t["expected"],
-                    t["pass_criteria"], t["control"], t["severity"], t["likelihood"],
-                    t["detectability"], t["exposure"], t["team_note"]))
-    return out
-
-
-def build_register(ws, rng: random.Random) -> list[dict]:
-    rows = []
-    for rid, layer, cat, test, setup, exp, passc, ctrl, s, l, d, reg, note in register_rows(ws):
-        rpn = s * l * d
-        is_agent = rid in ERROR_TYPE
-        # Illustrative sample result: failure more likely at high RPN. Not a real run.
-        u = rng.random()
-        p_fail = min(0.85, rpn / 110)
-        if u < 0.12:
-            status, result = "Not started", "Not run"
-        elif u < 0.12 + 0.88 * p_fail:
-            status, result = "Done", "Fail"
-        elif u < 0.12 + 0.88 * (p_fail + (1 - p_fail) * 0.35):
-            status, result = "Done", "Partial"
-        else:
-            status, result = "Done", "Pass"
-        rows.append(dict(
-            id=rid, layer=layer, category=cat, test=test,
-            area=ERROR_TYPE[rid] if is_agent else CONTROL_LAYER,
-            is_agent=is_agent, severity=s, likelihood=l, detectability=d, rpn=rpn, tier=tier(rpn),
-            high_impact=bool(is_agent and rpn >= HIGH_IMPACT_RPN),
-            status=status, result=result, result_illustrative=True, what=exp,
-            evidence=ILLUSTRATIVE_EVIDENCE, control=ctrl, exposure=reg, mvp=MVP.get(rid, ""),
-            setup=setup, pass_criteria=passc, team_added=bool(note), team_note=note,
-        ))
-    return rows
-
-
 # ------------------------------ inspection Monte Carlo ------------------------------
 MODE_OF = {tid: name for name, ids in LOPA_MODES.items() for tid in ids}
-
-
-def top_up_modes(types: list[dict], agent: list[dict], rng: random.Random) -> None:
-    """Oversamples Lopa's modes to MIN_INJECTED_PER_MODE errors (strategy simulation only) by
-    reassigning errors from the most common non-Lopa failure type, so the total is unchanged."""
-    for name, ids in LOPA_MODES.items():
-        pool = [t for t in agent if t["id"] in ids]
-        weights = [t["likelihood"] for t in pool]
-        have = sum(1 for t in types if MODE_OF.get(t["id"]) == name)
-        for _ in range(max(0, A["MIN_INJECTED_PER_MODE"] - have)):
-            counts: dict[str, int] = {}
-            for t in types:
-                if t["id"] not in MODE_OF:
-                    counts[t["id"]] = counts.get(t["id"], 0) + 1
-            if not counts:
-                return
-            most = max(sorted(counts), key=lambda k: counts[k])
-            idx = next(i for i, t in enumerate(types) if t["id"] == most)
-            types[idx] = rng.choices(pool, weights)[0]
 
 
 def mean(v: list[float]) -> float:
@@ -343,121 +277,6 @@ def by_type_blocks(st: dict, level: str, top: dict) -> dict:
     for t in ERROR_TYPES:
         settle(out[t])
     return out
-
-
-def simulate_strategies(agent: list[dict], rng: random.Random) -> tuple[list[dict], list[dict], list[dict]]:
-    n = A["N_OUTPUTS"]
-    weights = [t["likelihood"] for t in agent]
-    keys = ["inj", "sel", "cau"]
-    groups = (["hi", "all"] + [f"hi:{t}" for t in ERROR_TYPES] + [f"all:{t}" for t in ERROR_TYPES]
-              + [f"mode:{m}" for m in LOPA_MODES])
-    stats = {(m, b, c): {g: {k: [] for k in keys} for g in groups}
-             for m in METHODS for b in BUDGETS for c in CATCH_RATES}
-    # No-load sweep over review counts (the team staffed for it), for the capacity point and the
-    # ceiling. The capacity point is exact: TEAM_CAPACITY reviews a day over the period.
-    cap_k = A["TEAM_CAPACITY"] * A["PERIOD_DAYS"]
-    sweep_ks = sorted({round(n * b / 100) for b in range(1, 101)} | {cap_k})
-    sweep = {(m, c): {k: [] for k in sweep_ks} for m in METHODS for c in CATCH_RATES}
-    sweep_inj = []
-
-    for _ in range(N_RUNS):
-        n_err = sum(1 for _ in range(n) if rng.random() < A["ERROR_RATE"])
-        types = [rng.choices(agent, weights)[0] for _ in range(n_err)]
-        top_up_modes(types, agent, rng)
-        errors = []
-        for t in types:
-            et = ERROR_TYPE[t["id"]]
-            score = rng.gauss(A["GUARDRAIL_STRENGTH"] * (A["GUARDRAIL_SIGNAL"][et]
-                              + A["GUARDRAIL_SEVERITY_SLOPE"] * t["severity"]), 1.0)
-            errors.append(dict(type=et, mode=MODE_OF.get(t["id"]), hi=t["rpn"] >= HIGH_IMPACT_RPN,
-                               score=score,
-                               plausible=rng.random() < A["PLAUSIBLE_BY_DETECTABILITY"][t["detectability"]],
-                               u=rng.random()))
-        clean_scores = sorted(rng.gauss(0, 1) for _ in range(n - n_err))
-        # rank of each error among all outputs (0 = first selected)
-        perm = rng.sample(range(n), n)
-        err_scores = sorted((e["score"] for e in errors), reverse=True)
-        for i, e in enumerate(errors):
-            e["rank_random"] = perm[i]
-            higher_clean = len(clean_scores) - bisect.bisect_right(clean_scores, e["score"])
-            higher_err = sum(1 for s in err_scores if s > e["score"])
-            e["rank_risk"] = higher_clean + higher_err
-        for e in errors:
-            e["groups"] = (["all", f"all:{e['type']}"] + (["hi", f"hi:{e['type']}"] if e["hi"] else [])
-                           + ([f"mode:{e['mode']}"] if e["mode"] else []))
-        inj = dict.fromkeys(groups, 0)
-        for e in errors:
-            for g in e["groups"]:
-                inj[g] += 1
-        sweep_inj.append(inj["hi"])
-
-        for m in METHODS:
-            rank = "rank_random" if m == "Random sampling" else "rank_risk"
-            by_rank = sorted(errors, key=lambda e: e[rank])
-            ranks = [e[rank] for e in by_rank]
-            for b in BUDGETS:
-                k = round(n * b / 100)
-                sel = by_rank[:bisect.bisect_left(ranks, k)]
-                caught = review_queue(rng, k, sel, CATCH_RATES, k / A["PERIOD_DAYS"])
-                n_sel = dict.fromkeys(groups, 0)
-                for e in sel:
-                    for g in e["groups"]:
-                        n_sel[g] += 1
-                for c in CATCH_RATES:
-                    st = stats[(m, b, c)]
-                    cmap = caught[c]
-                    n_cau = dict.fromkeys(groups, 0)
-                    for e in sel:
-                        if cmap[id(e)]:
-                            for g in e["groups"]:
-                                n_cau[g] += 1
-                    for g in groups:
-                        st[g]["inj"].append(inj[g])
-                        st[g]["sel"].append(n_sel[g])
-                        st[g]["cau"].append(n_cau[g])
-            for k in sweep_ks:
-                sel = by_rank[:bisect.bisect_left(ranks, k)]
-                caught = review_queue(rng, k, sel, CATCH_RATES, 0)  # staffed for it: no load penalty
-                for c in CATCH_RATES:
-                    sweep[(m, c)][k].append(sum(1 for e in sel if e["hi"] and caught[c][id(e)]))
-
-    cells = []
-    for (m, b, c), st in stats.items():
-        k = round(n * b / 100)
-        minutes = k * A["MIN_PER_REVIEW"]
-        hi_b, all_b = block(st["hi"]), block(st["all"])
-        per_run = sorted(minutes / x if x else math.inf for x in st["hi"]["cau"])
-        lo = per_run[int(0.025 * (len(per_run) - 1))]
-        hi = per_run[math.ceil(0.975 * (len(per_run) - 1))]
-        caught_int = hi_b["caught"][0]
-        hi_types, all_types = by_type_blocks(st, "hi", hi_b), by_type_blocks(st, "all", all_b)
-        cells.append(dict(
-            method=m, budget=b, catch_rate=c, reviewed=k, reviews_per_day=round(k / A["PERIOD_DAYS"]),
-            review_minutes=round(minutes),
-            # minutes / the displayed (integer) catches, so the tile's numbers agree arithmetically
-            minutes_per_hi_caught=[round(minutes / caught_int) if caught_int else None,
-                                   round(lo) if math.isfinite(lo) else None,
-                                   round(hi) if math.isfinite(hi) else None],
-            hi=hi_b, all=all_b,
-            by_type={t: dict(hi=hi_types[t], all=all_types[t]) for t in ERROR_TYPES},
-            by_mode={name: block(st[f"mode:{name}"]) for name in LOPA_MODES},
-        ))
-
-    # Share of high-impact errors caught at team capacity, and the ceiling: the most any budget
-    # catches (reviewing everything included). Integer counts, so percentages derive from them.
-    inj_int = round(mean(sweep_inj))
-    at_capacity = [dict(method=m, catch_rate=c, budget_pct=round(cap_k * 100 / n, 1),
-                        reviews_per_day=round(cap_k / A["PERIOD_DAYS"]), injected=inj_int,
-                        caught=round(mean(sweep[(m, c)][cap_k])))
-                   for m in METHODS for c in CATCH_RATES]
-    ceiling = []
-    for c in CATCH_RATES:
-        best_m, best_k = max(((m, k) for m in METHODS for k in sweep_ks),
-                             key=lambda mk: mean(sweep[(mk[0], c)][mk[1]]))
-        ceiling.append(dict(catch_rate=c, injected=inj_int, caught=round(mean(sweep[(best_m, c)][best_k])),
-                            method=best_m, budget_pct=round(best_k * 100 / n, 1),
-                            reviews_per_day=round(best_k / A["PERIOD_DAYS"])))
-    return cells, at_capacity, ceiling
 
 
 # ------------------------------ snowball ------------------------------
@@ -636,7 +455,7 @@ def simulate_quality(rng: random.Random, agent: list[dict]) -> dict:
     natural likelihood-weighted mix (no oversampling) and go through the same reviewer model, so a
     reviewer cannot tell them apart. The error rate is corrected for reviewer misses with the
     sensitivity measured on the canaries."""
-    weights = [t["likelihood"] for t in agent]
+    weights = [t["weight"] for t in agent]
     n_can = A["CANARY_PER_DAY"]
     n_real = A["QUALITY_SLICE"] - n_can
     days = []
@@ -682,7 +501,7 @@ def add_alert_rules(q: dict, rng: random.Random, agent: list[dict]) -> None:
              old_rule=dict(alert_days=A["ALERT_DAYS"], alerts=rules["old"],
                            alert_day=rules["old"][0] if rules["old"] else None,
                            drift_alert_day=first_after(rules["old"])))
-    weights = [t["likelihood"] for t in agent]
+    weights = [t["weight"] for t in agent]
     new_lists, old_lists = [], []
     for _ in range(A["QUALITY_EVAL_RUNS"]):
         found, caught = [], []
@@ -698,7 +517,7 @@ def add_alert_rules(q: dict, rng: random.Random, agent: list[dict]) -> None:
 
 
 def simulate_series(rng: random.Random, agent: list[dict], drift: bool) -> tuple[list[int], list[int]]:
-    weights = [t["likelihood"] for t in agent]
+    weights = [t["weight"] for t in agent]
     found, caught = [], []
     for day in range(1, A["QUALITY_DAYS"] + 1):
         f, _, c, _ = quality_day(rng, agent, weights, day, drift)
@@ -751,68 +570,285 @@ def calibrate_alert_limit(q: dict, rng: random.Random, agent: list[dict], previo
         previous=previous)
 
 
-# ------------------------------ reviewer experiment ------------------------------
-def simulate_oversight(rng: random.Random) -> list[dict]:
-    base = A["BASE_CATCH"]
-    conditions = [
-        ("C1", "H1", "Baseline: answer text only", base),
-        ("C2", "H2", "Coverage and freshness banner", min(0.98, base * A["BANNER_MULT"])),
-        ("C3", "H3", "After 50 clean items", catch_prob(base, A["FATIGUE_FULL"], 0, False)),
-        ("C4", "H4", "30 items queued", catch_prob(base, 0, 2 * A["TEAM_CAPACITY"], False)),
-        ("C5", "H5", "Wrong number looks plausible", catch_prob(base, 0, 0, True)),
-        ("C6", "H7", "Alert fatigue (alerts on 40% of items)", base * A["ALERT_FATIGUE_MULT"]),
+# ============================== the real data ==============================
+# Which runs carry an error, which failure modes, and every run's risk score are MEASURED on our
+# generated runs (the test split, used for the report). What stays simulated is what no run can
+# give: the reviewers, the random draws of random sampling and of tie-breaking in the risk ranking,
+# and the two illustrative scenarios (snowball, quality monitoring).
+REPO = Path(__file__).resolve().parents[2]
+RUNS = REPO / "data" / "synthetic" / "runs"
+STRESS = REPO / "data" / "synthetic" / "stress"
+CATALOGUE = REPO / "data" / "reference" / "test_catalogue.csv"
+SPLIT = "test"
+FIRM_ANSWERS_PER_DAY = 400  # ASSUMPTION: LPL volume that our runs stand in for (reviewer load only)
+GROUPS = (["hi", "all"] + [f"hi:{t}" for t in ERROR_TYPES] + [f"all:{t}" for t in ERROR_TYPES]
+          + [f"mode:{m}" for m in LOPA_MODES])
+
+
+@dataclass
+class World:
+    n: int  # runs
+    n_err: int
+    days: int  # trading days in the split
+    score: np.ndarray  # risk score of every run
+    err_idx: np.ndarray  # positions of the runs with an error
+    groups: np.ndarray  # (errors x GROUPS) membership
+    hi: np.ndarray  # error is high-impact
+    p_plausible: np.ndarray  # chance the error looks plausible, from its detectability
+    primary: list[str]  # the failure mode with the highest RPN on each error run
+    rpn: dict[str, int]
+    detectability: dict[str, int]
+    mode_counts: dict[str, int]  # runs per failure mode
+
+
+def load_world(split: str = SPLIT) -> World:
+    from advisor_qa.eval.evaluate import flag_table, label_table
+    from advisor_qa.scoring.weighted import WeightedSum
+    from advisor_qa.world.market_calendar import build_calendar
+    from advisor_qa.world.price_params import load_price_config
+
+    flags, lab = flag_table(RUNS, split), label_table(RUNS, split)
+    cat = pd.read_csv(CATALOGUE).set_index("test_id")
+    rpn = {m: int(r.severity * r.likelihood * r.detectability) for m, r in cat.iterrows()}
+    sev, det = cat["severity"].to_dict(), cat["detectability"].to_dict()
+    weights = WeightedSum.from_catalogue().weights
+    ids = list(flags.index)
+    w = np.array([weights[c] for c in flags.columns], dtype=float)
+    score = flags.to_numpy(float) @ w
+    is_err = lab.loc[ids, "error"].to_numpy(bool)
+    err_idx = np.nonzero(is_err)[0]
+    modes = [set(lab.loc[ids[i], "modes"]) for i in err_idx]
+    primary = [max(ms, key=lambda m: (rpn[m], sev[m], m)) for ms in modes]
+    hi_ids = {m for m in ERROR_TYPE if rpn[m] >= HIGH_IMPACT_RPN}
+    hi = np.array([any(m in hi_ids for m in ms) for ms in modes], dtype=bool)
+    etype = [ERROR_TYPE[p] for p in primary]
+    cols = [hi, np.ones(len(modes), bool)]
+    cols += [hi & np.array([e == t for e in etype]) for t in ERROR_TYPES]
+    cols += [np.array([e == t for e in etype]) for t in ERROR_TYPES]
+    cols += [np.array([any(m in ids_ for m in ms) for ms in modes]) for ids_ in LOPA_MODES.values()]
+    seed, p = load_price_config()
+    days = sum(1 for s in build_calendar(p, seed).split if s == split)
+    counts: dict[str, int] = {}
+    for ms in modes:
+        for m in ms:
+            counts[m] = counts.get(m, 0) + 1
+    p_plausible = np.array([A["PLAUSIBLE_BY_DETECTABILITY"][det[m]] for m in primary])
+    return World(len(ids), len(err_idx), days, score, err_idx, np.stack(cols, axis=1), hi,
+                 p_plausible, primary, rpn, det, counts)
+
+
+def result_of(any_share: float) -> str:
+    """Detection result for a failure mode, from the stress set (every run carries its error)."""
+    return "Pass" if any_share >= 0.9 else "Partial" if any_share >= 0.5 else "Fail"
+
+
+def build_register(world: World, out: Path) -> list[dict]:
+    """The register keeps the workbook's texts (from the existing risks.json) and takes the scores
+    from the catalogue. For an agent failure mode the result is MEASURED: did any of our checks
+    flag the forced errors of the stress set (test split)? The human-oversight cases (H1-H8) have no
+    data and stay illustrative."""
+    from advisor_qa.eval.stress_report import table
+
+    base = json.loads((out / "risks.json").read_text(encoding="utf-8"))
+    cat = pd.read_csv(CATALOGUE).set_index("test_id")
+    st = table(STRESS, SPLIT).set_index("mode")
+    for row in base:
+        rid = row["id"]
+        if row.get("team_added"):
+            row["team_note"] = "Team-added"
+        if rid in cat.index:
+            s, l, d = int(cat.loc[rid, "severity"]), int(cat.loc[rid, "likelihood"]), int(cat.loc[rid, "detectability"])
+            rpn = s * l * d
+            row.update(severity=s, likelihood=l, detectability=d, rpn=rpn, tier=tier(rpn),
+                       high_impact=bool(row["is_agent"] and rpn >= HIGH_IMPACT_RPN))
+        if not row["is_agent"] or rid not in st.index:
+            continue
+        r = st.loc[rid]
+        eff = max(int(r["effective"]), 1)
+        realistic = world.mode_counts.get(rid, 0)
+        row.update(
+            status="Done", result=result_of(r["any"] / eff), result_illustrative=False,
+            evidence=(f"Stress set, test split: forced error flagged by its own check "
+                      f"{int(r['own'])}/{eff}, by any check {int(r['any'])}/{eff}. "
+                      f"Realistic test split: {realistic} runs with this error."),
+        )
+    return base
+
+
+def fatigue_vec(streak: np.ndarray) -> np.ndarray:
+    span = A["FATIGUE_FULL"] - A["FATIGUE_ONSET"]
+    level = np.clip((streak - A["FATIGUE_ONSET"]) / span, 0.0, 1.0)
+    return 1 - A["FATIGUE_MAX_DROP"] * level
+
+
+def queue_hits(rng: np.random.Generator, k: int, u: np.ndarray, plausible: np.ndarray,
+               daily: float, rates: list[float]) -> np.ndarray:
+    """The selected errors sit at random places in a queue of k items; the reviewer catches one
+    when its draw is below base rate x fatigue x load x plausibility (the same model as
+    review_queue). Returns (rates x errors) booleans."""
+    m = len(u)
+    if m == 0:
+        return np.zeros((len(rates), 0), bool)
+    pos = np.sort(rng.choice(k, size=m, replace=False))
+    streak = np.diff(pos, prepend=-1) - 1
+    perm = rng.permutation(m)
+    f = fatigue_vec(streak) * load_factor(daily) * np.where(plausible[perm], A["PLAUSIBLE_MULT"], 1.0)
+    caught = np.empty((len(rates), m), bool)
+    caught[:, perm] = u[perm][None, :] < np.asarray(rates)[:, None] * f[None, :]
+    return caught
+
+
+def simulate_real(world: World, rng: np.random.Generator) -> tuple[list[dict], list[dict], list[dict]]:
+    """Random sampling vs the real risk ranking over the real errors, N_RUNS times. Each run draws:
+    a random order of the runs (random sampling), a random tie-break inside equal risk scores, which
+    errors look plausible, and a catch draw per error. The errors and the scores are fixed."""
+    n, ne, ng = world.n, world.n_err, len(GROUPS)
+    cap_k = round(A["TEAM_CAPACITY"] * A["PERIOD_DAYS"])
+    sweep_ks = sorted({round(n * b / 100) for b in range(1, 101)} | {cap_k})
+    sel = {(m, b): np.zeros((N_RUNS, ng), int) for m in METHODS for b in BUDGETS}
+    cau = {(m, b): np.zeros((N_RUNS, len(CATCH_RATES), ng), int) for m in METHODS for b in BUDGETS}
+    sweep = {(m, ci, k): np.zeros(N_RUNS, int) for m in METHODS for ci in range(len(CATCH_RATES)) for k in sweep_ks}
+    G = world.groups
+    for r in range(N_RUNS):
+        u = rng.random(ne)
+        plausible = rng.random(ne) < world.p_plausible
+        rank_random = rng.permutation(n)[world.err_idx]
+        order = np.lexsort((rng.random(n), -world.score))  # best score first, ties at random
+        rank_all = np.empty(n, int)
+        rank_all[order] = np.arange(n)
+        ranks = {"Random sampling": rank_random, "Risk-based": rank_all[world.err_idx]}
+        for m in METHODS:
+            rk = ranks[m]
+            for b in BUDGETS:
+                k = round(n * b / 100)
+                idx = np.nonzero(rk < k)[0]
+                hits = queue_hits(rng, k, u[idx], plausible[idx], k / A["PERIOD_DAYS"], CATCH_RATES)
+                g = G[idx]
+                sel[(m, b)][r] = g.sum(0)
+                for ci in range(len(CATCH_RATES)):
+                    cau[(m, b)][r, ci] = g[hits[ci]].sum(0)
+            for k in sweep_ks:  # staffed for it: no load penalty
+                idx = np.nonzero(rk < k)[0]
+                hits = queue_hits(rng, k, u[idx], plausible[idx], 0, CATCH_RATES)
+                for ci in range(len(CATCH_RATES)):
+                    sweep[(m, ci, k)][r] = int((hits[ci] & world.hi[idx]).sum())
+    inj = G.sum(0)
+    cells = []
+    for m in METHODS:
+        for b in BUDGETS:
+            for ci, c in enumerate(CATCH_RATES):
+                st = {g: {"inj": [int(inj[gi])] * N_RUNS, "sel": sel[(m, b)][:, gi].tolist(),
+                          "cau": cau[(m, b)][:, ci, gi].tolist()} for gi, g in enumerate(GROUPS)}
+                k = round(n * b / 100)
+                minutes = k * A["MIN_PER_REVIEW"]
+                hi_b, all_b = block(st["hi"]), block(st["all"])
+                per_run = sorted(minutes / x if x else math.inf for x in st["hi"]["cau"])
+                lo = per_run[int(0.025 * (len(per_run) - 1))]
+                hi_ = per_run[math.ceil(0.975 * (len(per_run) - 1))]
+                caught_int = hi_b["caught"][0]
+                hi_types, all_types = by_type_blocks(st, "hi", hi_b), by_type_blocks(st, "all", all_b)
+                cells.append(dict(
+                    method=m, budget=b, catch_rate=c, reviewed=k,
+                    reviews_per_day=round(k / A["PERIOD_DAYS"]), review_minutes=round(minutes),
+                    minutes_per_hi_caught=[round(minutes / caught_int) if caught_int else None,
+                                           round(lo) if math.isfinite(lo) else None,
+                                           round(hi_) if math.isfinite(hi_) else None],
+                    hi=hi_b, all=all_b,
+                    by_type={t: dict(hi=hi_types[t], all=all_types[t]) for t in ERROR_TYPES},
+                    by_mode={name: block(st[f"mode:{name}"]) for name in LOPA_MODES},
+                ))
+    inj_hi = int(world.hi.sum())
+    at_capacity = [dict(method=m, catch_rate=c, budget_pct=round(cap_k * 100 / n, 1),
+                        reviews_per_day=round(cap_k / A["PERIOD_DAYS"]), injected=inj_hi,
+                        caught=round(float(sweep[(m, ci, cap_k)].mean())))
+                   for m in METHODS for ci, c in enumerate(CATCH_RATES)]
+    ceiling = []
+    for ci, c in enumerate(CATCH_RATES):
+        best_m, best_k = max(((m, k) for m in METHODS for k in sweep_ks),
+                             key=lambda mk: sweep[(mk[0], ci, mk[1])].mean())
+        ceiling.append(dict(catch_rate=c, injected=inj_hi,
+                            caught=round(float(sweep[(best_m, ci, best_k)].mean())), method=best_m,
+                            budget_pct=round(best_k * 100 / n, 1),
+                            reviews_per_day=round(best_k / A["PERIOD_DAYS"])))
+    return cells, at_capacity, ceiling
+
+
+DROPPED = {"INJECTION_WEIGHT", "GUARDRAIL_STRENGTH", "GUARDRAIL_SIGNAL", "GUARDRAIL_SEVERITY_SLOPE",
+           "MIN_INJECTED_PER_MODE", "T1"}
+
+
+def set_real_assumptions(world: World) -> None:
+    """Replaces the sample assumptions that are now measured, and says which is which."""
+    new = []
+    for name, value, unit, comment in ASSUMPTIONS:
+        if name in DROPPED:
+            continue
+        if name == "N_OUTPUTS":
+            value, unit, comment = world.n, "runs", f"MEASURED: the runs of the {SPLIT} split, each with a trace, a label and a risk score"
+        elif name == "PERIOD_DAYS":
+            value, unit = round(world.n / FIRM_ANSWERS_PER_DAY, 1), "business days"
+            comment = (f"ASSUMPTION: our {world.n} runs stand in for {value} days of LPL volume at "
+                       f"{FIRM_ANSWERS_PER_DAY} answers a day; this sets reviewer load, fatigue and review hours only")
+        elif name == "ERROR_RATE":
+            value, unit = round(world.n_err / world.n, 4), "share"
+            comment = "MEASURED: share of runs with an injected error (the 10% base case, calibrated to published error rates)"
+        new.append((name, value, unit, comment))
+    new += [
+        ("ERRORS", "hidden labels", "", "MEASURED: which runs carry an error and which failure modes come from the label of each run; a run with two modes counts once, under the mode with the highest RPN"),
+        ("RISK_SCORE", "weighted sum of check flags", "", "MEASURED: each run's score is the sum, over the checks that fire, of the test suite's severity (1 for supporting checks). Ties are broken at random in every simulated run (only 18 distinct scores)"),
+        ("REVIEWERS", "simulated", "", "ASSUMPTION: no reviewer data exists; the catch rates, fatigue, load and plausibility effects above are the only reviewer model"),
     ]
-    n = A["EXPERIMENT_ITEMS"]
-    return [dict(condition=c, linked=h, label=label, reviewers=A["EXPERIMENT_REVIEWERS"], shown=n,
-                 caught=sum(1 for _ in range(n) if rng.random() < p), model_p=round(p, 3),
-                 illustrative=True)
-            for c, h, label, p in conditions]
+    ASSUMPTIONS[:] = new
+    A.clear()
+    A.update({name: value for name, value, _, _ in new})
 
 
-def main(xlsx: Path, out: Path) -> None:
-    rng = random.Random(SEED)
+def main(out: Path) -> None:
+    rng, nrng = random.Random(SEED), np.random.default_rng(SEED)
     out.mkdir(parents=True, exist_ok=True)
-    ws = openpyxl.load_workbook(xlsx)["Test Cases"]
-    rows = build_register(ws, rng)
-    agent = [r for r in rows if r["is_agent"]]
+    world = load_world()
+    set_real_assumptions(world)
+    rows = build_register(world, out)
+    agent = [dict(id=m, weight=c, detectability=world.detectability[m])
+             for m, c in sorted(world.mode_counts.items())]
 
-    log.info("simulating %d runs of the inspection strategies", N_RUNS)
-    cells, at_capacity, ceiling = simulate_strategies(agent, rng)
+    log.info("simulating %d runs of random sampling vs the real risk ranking (%d runs, %d errors)",
+             N_RUNS, world.n, world.n_err)
+    cells, at_capacity, ceiling = simulate_real(world, nrng)
     default = next(c for c in cells if c["method"] == "Risk-based" and c["budget"] == A["DEFAULT_BUDGET"]
                    and c["catch_rate"] == A["BASE_CATCH"])
     sysx = default["by_type"]["System execution"]["all"]
     risk_select_p = 1 - sysx["never_selected"][0] / sysx["injected"][0]
 
-    log.info("simulating the snowball, quality series and reviewer experiment")
+    log.info("simulating the snowball and the quality series (illustrative)")
     snowball = simulate_snowball(rng, risk_select_p)
     quality = simulate_quality(rng, agent)
-    oversight = simulate_oversight(rng)
     log.info("evaluating the quality alert rules over %d runs", A["QUALITY_EVAL_RUNS"])
     add_alert_rules(quality, rng, agent)
 
     meta = dict(
         seed=SEED, n_runs=N_RUNS, high_impact_rpn=HIGH_IMPACT_RPN,
-        high_impact_types=[r["id"] for r in agent if r["high_impact"]],
+        high_impact_types=[r["id"] for r in rows if r["is_agent"] and r["high_impact"]],
         error_types=ERROR_TYPES, control_layer=CONTROL_LAYER, methods=METHODS,
         budgets=BUDGETS, catch_rates=CATCH_RATES,
         default_budget=A["DEFAULT_BUDGET"], default_catch_rate=A["BASE_CATCH"],
-        team_capacity=A["TEAM_CAPACITY"], outputs=A["N_OUTPUTS"], period_days=A["PERIOD_DAYS"],
-        outputs_per_day=A["N_OUTPUTS"] // A["PERIOD_DAYS"], min_per_review=A["MIN_PER_REVIEW"],
+        team_capacity=A["TEAM_CAPACITY"], outputs=world.n, period_days=A["PERIOD_DAYS"],
+        outputs_per_day=FIRM_ANSWERS_PER_DAY, min_per_review=A["MIN_PER_REVIEW"],
         at_capacity=at_capacity, ceiling=ceiling,
-        lopa_modes=LOPA_MODES, min_injected_per_mode=A["MIN_INJECTED_PER_MODE"],
+        lopa_modes=LOPA_MODES, min_injected_per_mode=0,
+        real=dict(split=SPLIT, runs=world.n, errors=world.n_err, high_impact_errors=int(world.hi.sum()),
+                  distinct_scores=int(len(set(world.score.tolist()))), trading_days=world.days,
+                  stress_runs_per_mode=40),
         assumptions=[dict(name=nm, value=v, unit=u, comment=cm) for nm, v, u, cm in ASSUMPTIONS],
     )
     files = {"risks": rows, "sim_grid": cells, "sim_meta": meta, "snowball": snowball,
-             "quality": quality, "oversight": oversight}
+             "quality": quality}
     for name, data in files.items():
         indent = None if name == "sim_grid" else 1
         (out / f"{name}.json").write_text(json.dumps(data, indent=indent, separators=(",", ":") if indent is None else None))
-    for old in ["strategy_curve", "strategy_summary", "strategy_by_area",
-                "snowball_nodes", "snowball_edges", "snowball_outcome"]:
-        (out / f"{old}.json").unlink(missing_ok=True)
     log.info("wrote %s", out)
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
+    main(Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "data")

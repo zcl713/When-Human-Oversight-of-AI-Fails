@@ -63,8 +63,8 @@
  "default_budget": 10,
  "default_catch_rate": 0.62,
  "team_capacity": 50,
- "outputs": 2000,
- "period_days": 5,
+ "outputs": 2160,
+ "period_days": 5.4,
  "outputs_per_day": 400,
  "min_per_review": 4.5,
  "at_capacity": [
@@ -73,122 +73,122 @@
    "catch_rate": 0.4,
    "budget_pct": 12.5,
    "reviews_per_day": 50,
-   "injected": 45,
-   "caught": 2
+   "injected": 121,
+   "caught": 5
   },
   {
    "method": "Random sampling",
    "catch_rate": 0.5,
    "budget_pct": 12.5,
    "reviews_per_day": 50,
-   "injected": 45,
-   "caught": 2
+   "injected": 121,
+   "caught": 6
   },
   {
    "method": "Random sampling",
    "catch_rate": 0.62,
    "budget_pct": 12.5,
    "reviews_per_day": 50,
-   "injected": 45,
-   "caught": 3
+   "injected": 121,
+   "caught": 7
   },
   {
    "method": "Random sampling",
    "catch_rate": 0.75,
    "budget_pct": 12.5,
    "reviews_per_day": 50,
-   "injected": 45,
-   "caught": 3
+   "injected": 121,
+   "caught": 9
   },
   {
    "method": "Random sampling",
    "catch_rate": 0.9,
    "budget_pct": 12.5,
    "reviews_per_day": 50,
-   "injected": 45,
-   "caught": 4
+   "injected": 121,
+   "caught": 11
   },
   {
    "method": "Risk-based",
    "catch_rate": 0.4,
    "budget_pct": 12.5,
    "reviews_per_day": 50,
-   "injected": 45,
-   "caught": 9
+   "injected": 121,
+   "caught": 39
   },
   {
    "method": "Risk-based",
    "catch_rate": 0.5,
    "budget_pct": 12.5,
    "reviews_per_day": 50,
-   "injected": 45,
-   "caught": 11
+   "injected": 121,
+   "caught": 49
   },
   {
    "method": "Risk-based",
    "catch_rate": 0.62,
    "budget_pct": 12.5,
    "reviews_per_day": 50,
-   "injected": 45,
-   "caught": 14
+   "injected": 121,
+   "caught": 60
   },
   {
    "method": "Risk-based",
    "catch_rate": 0.75,
    "budget_pct": 12.5,
    "reviews_per_day": 50,
-   "injected": 45,
-   "caught": 17
+   "injected": 121,
+   "caught": 73
   },
   {
    "method": "Risk-based",
    "catch_rate": 0.9,
    "budget_pct": 12.5,
    "reviews_per_day": 50,
-   "injected": 45,
-   "caught": 20
+   "injected": 121,
+   "caught": 87
   }
  ],
  "ceiling": [
   {
    "catch_rate": 0.4,
-   "injected": 45,
-   "caught": 14,
+   "injected": 121,
+   "caught": 39,
    "method": "Risk-based",
-   "budget_pct": 86.0,
-   "reviews_per_day": 344
+   "budget_pct": 48.0,
+   "reviews_per_day": 192
   },
   {
    "catch_rate": 0.5,
-   "injected": 45,
-   "caught": 17,
+   "injected": 121,
+   "caught": 49,
    "method": "Risk-based",
-   "budget_pct": 90.0,
-   "reviews_per_day": 360
+   "budget_pct": 43.0,
+   "reviews_per_day": 172
   },
   {
    "catch_rate": 0.62,
-   "injected": 45,
-   "caught": 22,
+   "injected": 121,
+   "caught": 60,
    "method": "Risk-based",
-   "budget_pct": 84.0,
-   "reviews_per_day": 336
+   "budget_pct": 48.0,
+   "reviews_per_day": 192
   },
   {
    "catch_rate": 0.75,
-   "injected": 45,
-   "caught": 26,
+   "injected": 121,
+   "caught": 73,
    "method": "Risk-based",
-   "budget_pct": 79.0,
-   "reviews_per_day": 316
+   "budget_pct": 46.0,
+   "reviews_per_day": 184
   },
   {
    "catch_rate": 0.9,
-   "injected": 45,
-   "caught": 32,
+   "injected": 121,
+   "caught": 87,
    "method": "Risk-based",
-   "budget_pct": 85.0,
-   "reviews_per_day": 340
+   "budget_pct": 38.0,
+   "reviews_per_day": 152
   }
  ],
  "lopa_modes": {
@@ -205,31 +205,34 @@
    "T1"
   ]
  },
- "min_injected_per_mode": 15,
+ "min_injected_per_mode": 0,
+ "real": {
+  "split": "test",
+  "runs": 2160,
+  "errors": 213,
+  "high_impact_errors": 121,
+  "distinct_scores": 18,
+  "trading_days": 36,
+  "stress_runs_per_mode": 40
+ },
  "assumptions": [
   {
    "name": "N_OUTPUTS",
-   "value": 2000,
-   "unit": "agent answers",
-   "comment": "ASSUMPTION: answers produced in one simulated period"
+   "value": 2160,
+   "unit": "runs",
+   "comment": "MEASURED: the runs of the test split, each with a trace, a label and a risk score"
   },
   {
    "name": "PERIOD_DAYS",
-   "value": 5,
+   "value": 5.4,
    "unit": "business days",
-   "comment": "ASSUMPTION: length of the simulated period (400 answers a day)"
+   "comment": "ASSUMPTION: our 2160 runs stand in for 5.4 days of LPL volume at 400 answers a day; this sets reviewer load, fatigue and review hours only"
   },
   {
    "name": "ERROR_RATE",
-   "value": 0.065,
+   "value": 0.0986,
    "unit": "share",
-   "comment": "ASSUMPTION: share of answers that contain an injected error"
-  },
-  {
-   "name": "INJECTION_WEIGHT",
-   "value": "likelihood score",
-   "unit": "",
-   "comment": "ASSUMPTION: a failure type is injected in proportion to its likelihood score (1-5)"
+   "comment": "MEASURED: share of runs with an injected error (the 10% base case, calibrated to published error rates)"
   },
   {
    "name": "BASE_CATCH",
@@ -290,28 +293,6 @@
    },
    "unit": "probability",
    "comment": "ASSUMPTION: chance an error looks plausible, by the failure type's detectability score"
-  },
-  {
-   "name": "GUARDRAIL_STRENGTH",
-   "value": 1.0,
-   "unit": "multiplier",
-   "comment": "ASSUMPTION: scales how much the guardrail risk score separates errors from clean answers"
-  },
-  {
-   "name": "GUARDRAIL_SIGNAL",
-   "value": {
-    "System execution": 1.9,
-    "Reasoning": 1.2,
-    "Planning": 0.7
-   },
-   "unit": "score shift",
-   "comment": "ASSUMPTION: mean risk-score shift for an error, by error type (clean answers score N(0,1)); planning errors look normal to most guardrails"
-  },
-  {
-   "name": "GUARDRAIL_SEVERITY_SLOPE",
-   "value": 0.15,
-   "unit": "score per severity point",
-   "comment": "ASSUMPTION: extra risk-score shift per severity point"
   },
   {
    "name": "MIN_PER_REVIEW",
@@ -428,36 +409,6 @@
    "comment": "Monitor evaluation: the 14-day series is simulated this many times; per rule we report the share of runs with an alert before drift starts, the median days from drift start to the first alert on or after it (alert on the drift start day = 0 days), and the share of runs with no alert on or after drift start within the window"
   },
   {
-   "name": "BANNER_MULT",
-   "value": 1.25,
-   "unit": "multiplier",
-   "comment": "ASSUMPTION (reviewer experiment only): a coverage and freshness banner raises the catch chance by 25%"
-  },
-  {
-   "name": "ALERT_FATIGUE_MULT",
-   "value": 0.6,
-   "unit": "multiplier",
-   "comment": "ASSUMPTION (reviewer experiment only): alerts on 40% of items cut the catch chance by 40%"
-  },
-  {
-   "name": "EXPERIMENT_ITEMS",
-   "value": 60,
-   "unit": "items per condition",
-   "comment": "ASSUMPTION: planted errors shown per condition in the reviewer experiment"
-  },
-  {
-   "name": "EXPERIMENT_REVIEWERS",
-   "value": 12,
-   "unit": "reviewers",
-   "comment": "ASSUMPTION: reviewers in the reviewer experiment"
-  },
-  {
-   "name": "T1",
-   "value": "S4 L3 D4 (RPN 48)",
-   "unit": "scores",
-   "comment": "ASSUMPTION: team-added failure mode 'Wrong tool selected' (Planning), not in the workbook; team-added, pending Lopa's review"
-  },
-  {
    "name": "LOPA_MODES",
    "value": {
     "Calculation": "C1 C2 C6",
@@ -466,12 +417,6 @@
    },
    "unit": "test IDs",
    "comment": "Lopa's three priority failure modes"
-  },
-  {
-   "name": "MIN_INJECTED_PER_MODE",
-   "value": 15,
-   "unit": "errors per run",
-   "comment": "ASSUMPTION (strategy simulation only): each of Lopa's modes is oversampled to at least this many injected errors per run, by reassigning errors from the most common other failure types so the total stays the same. The quality series is not oversampled"
   },
   {
    "name": "CANARY_PER_DAY",
@@ -490,6 +435,24 @@
    "value": 2000,
    "unit": "draws",
    "comment": "Monte Carlo draws for the corrected-estimate interval"
+  },
+  {
+   "name": "ERRORS",
+   "value": "hidden labels",
+   "unit": "",
+   "comment": "MEASURED: which runs carry an error and which failure modes come from the label of each run; a run with two modes counts once, under the mode with the highest RPN"
+  },
+  {
+   "name": "RISK_SCORE",
+   "value": "weighted sum of check flags",
+   "unit": "",
+   "comment": "MEASURED: each run's score is the sum, over the checks that fire, of the test suite's severity (1 for supporting checks). Ties are broken at random in every simulated run (only 18 distinct scores)"
+  },
+  {
+   "name": "REVIEWERS",
+   "value": "simulated",
+   "unit": "",
+   "comment": "ASSUMPTION: no reviewer data exists; the catch rates, fatigue, load and plausibility effects above are the only reviewer model"
   }
  ]
 }
