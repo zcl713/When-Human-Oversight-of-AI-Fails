@@ -791,3 +791,13 @@ decimals).
   part that rests on our data, with the caveats already recorded (we wrote the errors and the
   checks).
 
+## 2026-12-08: the dashboard is rebuilt around the experiment
+- The first dashboard predated the design, so its reviewer model (catch rate, fatigue, load,
+  plausibility), the budget and catch-rate sliders, the sample snowball and canary scenarios, and
+  the human-review cases H1 to H8 were removed. The lean one-page copy was dropped too.
+- It now shows only what our runs measure: random vs risk-based review at capacity K from 1 to 30%
+  (assuming the reviewer catches what they see), risk-score separation, per-check and per-mode
+  results, the four real stale-snapshot incidents, the real 180-day series with a label-free
+  monitor, and how the result changes at 5%, 10% and 20% error prevalence.
+- The 5% and 20% runs are generated only for that figure (rate scales 0.0742 and 0.3125).
+
