@@ -1,188 +1,235 @@
-/*
- * app.js: the views only the full version (index.html) has. Shared helpers, the slider state and
- * the Summary blocks live in js/shared.js.
- */
+/* app.js: draws every block of index.html from data/*.json (made by tools/build_dashboard_data.py).
+   Nothing here hard-codes a result. The one assumption is the experiment's: a reviewer catches
+   every error in the reviewed set. */
+const pct = d3.format('.0%'), pct1 = d3.format('.1%'), intf = d3.format(','), n1 = d3.format(',.1f');
+const share = (c, d) => (d ? pct(c / d) : '—');
+const REPORT = 'test';
+const state = {k: 10, group: 'all'};
+const rows = (id) => { const d = dash.data(id); return d.status === 'ok' ? d.data : null; };
+const failed = (id) => dash.data(id).status === 'error';
+const GROUPS = {all: 'All errors', hi: 'High-impact errors'};
+const GROUP_LABELS = {all: 'All errors', hi: 'High-impact (RPN ≥ 60)', 'type:Reasoning': 'Reasoning', 'type:Planning': 'Planning',
+  'type:System execution': 'System execution', 'hi:Reasoning': 'High-impact, reasoning', 'hi:Planning': 'High-impact, planning',
+  'hi:System execution': 'High-impact, system execution', 'lopa:Calculation': 'Calculation (C1, C2, C6)', 'lopa:Intent': 'Intent (I1, I2)', 'lopa:Wrong tool': 'Wrong tool (T1)'};
 
-/* ---------- calculations ---------- */
-const byRank = (a, b) => b.rpn - a.rpn || b.severity - a.severity || a.id.localeCompare(b.id);
-const agentOnly = (risks) => risks.filter((r) => r.is_agent);
+function fail(el) { el.innerHTML = '<div class="qa-fail">Failed to load</div>'; }
+function setSummary(el, t) { const s = el.closest('.qa-card')?.querySelector('.qa-chart-summary'); if (s) s.textContent = t; }
+function svgFor(el, W, H, label) { el.replaceChildren(); return d3.select(el).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', label); }
+function cell(tr, v, cls) { const c = document.createElement('td'); if (cls) c.className = cls; c.textContent = v; tr.appendChild(c); return c; }
+function fillRows(el, list, cols) { el.replaceChildren(); list.forEach((r) => { const tr = document.createElement('tr'); cols.forEach(([f, cls]) => cell(tr, f(r), cls)); el.appendChild(tr); }); }
+const colorRisk = 'var(--series-1)', colorRand = 'var(--cds-chart-muted)';
+const kIdx = (c, k) => c.ks.indexOf(k);
+const rng = (t, u = '') => `${n1(t[1])}–${n1(t[2])}${u}`;
 
-dash.calc('kpi', {inputs: ['risks'], fn: (risks) => {
-  const agent = agentOnly(risks);
-  const run = agent.filter((r) => r.result !== 'Not run');
-  return [{
-    total: risks.length, agent: agent.length, control: risks.length - agent.length,
-    high_impact: agent.filter((r) => r.high_impact).length,
-    avg_rpn: Math.round(d3.mean(agent, (r) => r.rpn) * 10) / 10,
-    run: run.length, failed: run.filter((r) => r.result === 'Fail').length,
-  }];
-}});
-dash.calc('by_area_tier', {inputs: ['risks'], fn: (risks) => {
-  const agent = agentOnly(risks);
-  return ERROR_TYPES.flatMap((area) => ['Critical', 'High', 'Medium', 'Low'].map((tier) => ({area, tier, n: agent.filter((r) => r.area === area && r.tier === tier).length})));
-}});
-dash.calc('by_result', {inputs: ['risks'], fn: (risks) => ['Fail', 'Partial', 'Pass', 'Not run'].map((result) => ({result, n: agentOnly(risks).filter((r) => r.result === result).length}))});
-dash.calc('by_category', {inputs: ['risks'], fn: (risks) => {
-  const agent = agentOnly(risks);
-  return [...new Set(agent.map((r) => r.category))].map((category) => {
-    const g = agent.filter((r) => r.category === category);
-    const run = g.filter((r) => r.result !== 'Not run');
-    return {
-      category, tests: g.length, run: run.length, fail: run.filter((r) => r.result === 'Fail').length,
-      pass_rate: run.length ? run.filter((r) => r.result === 'Pass').length / run.length : null,
-      avg_rpn: Math.round(d3.mean(g, (r) => r.rpn) * 10) / 10, max_rpn: d3.max(g, (r) => r.rpn),
-    };
+/* generic line chart: series [{name,color,dash,pts:[[x,y,lo,hi]]}] */
+function lineChart(el, series, {xl, yl, W = 560, H = 300, xmax, ymax, label}) {
+  const m = {l: 48, r: 90, t: 12, b: 38};
+  const svg = svgFor(el, W, H, label);
+  const x = d3.scaleLinear([0, xmax], [m.l, W - m.r]), y = d3.scaleLinear([0, ymax], [H - m.b, m.t]);
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(6));
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5));
+  svg.append('text').attr('x', (m.l + W - m.r) / 2).attr('y', H - 4).attr('text-anchor', 'middle').attr('font-size', 11).text(xl);
+  svg.append('text').attr('transform', `translate(12,${H / 2}) rotate(-90)`).attr('text-anchor', 'middle').attr('font-size', 11).text(yl);
+  series.forEach((s) => {
+    if (s.pts[0].length > 2) svg.append('path').attr('fill', s.color).attr('opacity', 0.15)
+      .attr('d', d3.area().x((p) => x(p[0])).y0((p) => y(p[2])).y1((p) => y(p[3]))(s.pts));
+    svg.append('path').attr('fill', 'none').attr('stroke', s.color).attr('stroke-width', 2).attr('stroke-dasharray', s.dash || null)
+      .attr('d', d3.line().x((p) => x(p[0])).y((p) => y(p[1]))(s.pts));
+    const last = s.pts[s.pts.length - 1];
+    svg.append('text').attr('x', x(last[0]) + 6).attr('y', y(last[1]) + 4).attr('font-size', 11).attr('fill', 'currentColor').text(s.name);
   });
-}});
-dash.calc('top10', {inputs: ['risks'], fn: (risks) => [...agentOnly(risks)].sort(byRank).slice(0, 10).map((r, i) => ({rank: i + 1, ...r}))});
+  return {svg, x, y, m};
+}
 
-/* ---------- text values ---------- */
-dash.draw('thr', (el) => { el.textContent = THRESHOLDS[el.dataset.k]; });
-dash.draw('maxrpn', (el) => { el.textContent = MAX_RPN; });
-dash.draw('kpi', (el) => {
-  const r = rowsOf('kpi'); if (!r) return; done(el);
-  const v = r[0][el.dataset.field]; el.textContent = v == null ? '—' : (el.dataset.field === 'avg_rpn' ? num1 : intf)(v);
+function barChart(el, items, {label, W = 600, max}) {
+  const rh = 24, m = {l: 190, r: 70, t: 6}, H = m.t + items.length * rh + 8;
+  const svg = svgFor(el, W, H, label);
+  const x = d3.scaleLinear([0, max || 1], [m.l, W - m.r]);
+  items.forEach((d, i) => {
+    const yy = m.t + i * rh;
+    svg.append('text').attr('x', m.l - 8).attr('y', yy + 15).attr('text-anchor', 'end').attr('font-size', 12).attr('fill', 'currentColor').text(d.label);
+    svg.append('rect').attr('x', m.l).attr('y', yy + 3).attr('width', Math.max(1, x(d.value) - m.l)).attr('height', rh - 8).attr('fill', d.color || colorRisk);
+    svg.append('text').attr('x', x(d.value) + 6).attr('y', yy + 15).attr('font-size', 12).attr('fill', 'currentColor').text(d.text);
+  });
+}
+
+/* ---------- summary ---------- */
+function capOf(split = REPORT) { return rows('capture')?.[split]; }
+function stats(c, g, k) { const i = kIdx(c, k); return {risk: c.risk[g][i], rand: c.random[g][i], inj: c.injected[g], i}; }
+
+dash.draw('kOut', (el) => { el.textContent = state.k + '%'; });
+dash.draw('draws', (el) => { const m = rows('meta'); if (m) el.textContent = m.draws; });
+dash.draw('verdict', (el) => {
+  const c = capOf(); if (!c) return failed('capture') ? fail(el) : null;
+  const a = stats(c, 'all', 10), h = stats(c, 'hi', 10);
+  el.textContent = `Reviewing 10% of the ${intf(c.n)} test runs, risk-based review puts ${a.risk[0]} of the ${a.inj} errors in front of the reviewer (${share(a.risk[0], a.inj)}); random sampling puts ${n1(a.rand[0])} (${share(Math.round(a.rand[0]), a.inj)}). For high-impact errors: ${h.risk[0]} of ${h.inj} against ${n1(h.rand[0])}. The reviewer is assumed to catch what they see.`;
 });
-dash.draw('hiRule', (el) => { const m = meta(); if (m) el.textContent = `agent failure types with ${hiLabel(m)}`; });
-dash.draw('hiTypes', (el) => {
-  const m = meta(), risks = rowsOf('risks'); if (!m || !risks) return;
-  el.textContent = m.high_impact_types.map((id) => { const r = risks.find((x) => x.id === id); return `${id} ${r.test} (${r.area}, RPN ${r.rpn})`; }).join('; ');
+dash.draw('tiles', (el) => {
+  const c = capOf(); if (!c) return failed('capture') ? fail(el) : null;
+  const a = stats(c, state.group, state.k), g = GROUPS[state.group].toLowerCase();
+  const tile = (l, v, s) => `<div class="qa-kpi"><div class="qa-kpi-label">${l}</div><div class="qa-kpi-value">${v}</div><div class="qa-kpi-sub">${s}</div></div>`;
+  el.innerHTML = tile('Risk-based', share(Math.round(a.risk[0]), a.inj), `${n1(a.risk[0])} of ${a.inj} ${g}`) +
+    tile('Random sampling', share(Math.round(a.rand[0]), a.inj), `${n1(a.rand[0])} of ${a.inj} (90% range ${rng(a.rand)})`) +
+    tile('Lift', a.rand[0] > 0 ? (a.risk[0] / a.rand[0]).toFixed(1) + '×' : '—', `at review capacity ${state.k}%`) +
+    tile('Runs reviewed', intf(Math.round(c.n * state.k / 100)), `of ${intf(c.n)} test runs`);
 });
-dash.draw('metaVal', (el) => { const m = meta(); if (m) el.textContent = intf(m[el.dataset.k]); });
-dash.draw('lopaModes', (el) => { const m = meta(); if (m) el.textContent = Object.entries(m.lopa_modes).map(([k, ids]) => `${k} (${ids.join(', ')})`).join(', '); });
+dash.draw('curve', (el) => {
+  const c = capOf(); if (!c) return failed('capture') ? fail(el) : null;
+  const inj = c.injected[state.group], pts = (src) => c.ks.filter((k) => k <= 40).map((k, i) => [k, 100 * src[state.group][i][0] / inj, 100 * src[state.group][i][1] / inj, 100 * src[state.group][i][2] / inj]);
+  const {svg, x, y} = lineChart(el, [{name: 'Risk-based', color: colorRisk, pts: pts(c.risk)}, {name: 'Random', color: colorRand, dash: '6 4', pts: pts(c.random)}],
+    {xl: 'Review capacity K (% of runs)', yl: `% of ${GROUPS[state.group].toLowerCase()} in the reviewed set`, xmax: 40, ymax: 100, label: 'Errors in the reviewed set against review capacity'});
+  svg.append('line').attr('x1', x(state.k)).attr('x2', x(state.k)).attr('y1', y(100)).attr('y2', y(0)).attr('stroke', 'currentColor').attr('stroke-dasharray', '2 3').attr('opacity', 0.5);
+  const a = stats(c, state.group, state.k);
+  setSummary(el, `At K=${state.k}%: risk-based ${n1(a.risk[0])} of ${a.inj}, random ${n1(a.rand[0])}.`);
+});
+dash.draw('hist', (el) => {
+  const s = rows('scores'); if (!s) return failed('scores') ? fail(el) : null;
+  const W = 560, H = 300, m = {l: 48, r: 12, t: 12, b: 50};
+  const svg = svgFor(el, W, H, 'Number of runs at each risk score, errors and clean');
+  const x = d3.scaleBand(s.scores.map(String), [m.l, W - m.r]).padding(0.15);
+  const y = d3.scaleSymlog([0, d3.max(s.clean) * 1.1], [H - m.b, m.t]).constant(5);
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x));
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues([0, 5, 20, 100, 500, 1500]).tickFormat(intf));
+  svg.append('text').attr('x', W / 2).attr('y', H - 8).attr('text-anchor', 'middle').attr('font-size', 11).text('Risk score (sum of the severities of the checks that fire)');
+  const bw = x.bandwidth() / 2;
+  s.scores.forEach((v, i) => {
+    [[s.clean[i], 0, colorRand], [s.errors[i], bw, colorRisk]].forEach(([n, off, col]) => svg.append('rect').attr('x', x(String(v)) + off).attr('width', bw)
+      .attr('y', y(n)).attr('height', y(0) - y(n)).attr('fill', col));
+  });
+  svg.append('text').attr('x', m.l + 8).attr('y', m.t + 10).attr('font-size', 11).attr('fill', colorRisk).text('■ errors');
+  svg.append('text').attr('x', m.l + 66).attr('y', m.t + 10).attr('font-size', 11).attr('fill', 'currentColor').attr('opacity', 0.7).text('■ clean runs (grey)');
+  setSummary(el, 'Most clean runs score 0; errors are spread over higher scores. Square-root-like scale.');
+});
+dash.draw('sens', (el) => {
+  const s = rows('sensitivity'); if (!s) return failed('sensitivity') ? fail(el) : null;
+  const items = []; s.forEach((r) => { items.push({label: `${r.prevalence} errors, risk`, value: r['10%'].risk / r.errors, text: `${r['10%'].risk} of ${r.errors}`});
+    items.push({label: `${r.prevalence} errors, random`, value: r['10%'].random / r.errors, text: `${r['10%'].random} of ${r.errors}`, color: colorRand}); });
+  barChart(el, items, {label: 'Share of errors in the reviewed set at 10% capacity, by error prevalence', max: 1});
+  setSummary(el, 'At 10% capacity: ' + s.map((r) => `${r.prevalence} prevalence, risk ${r['10%'].risk} of ${r.errors}, random ${r['10%'].random}`).join('; ') + '.');
+});
+dash.draw('splits', (el) => {
+  const cap = rows('capture'); if (!cap) return;
+  fillRows(el, ['train', 'val', 'test'], [[(s) => s + (s === REPORT ? ' (reported)' : ''), ''], [(s) => intf(cap[s].n), 'num'], [(s) => cap[s].errors, 'num'],
+    [(s) => { const a = stats(cap[s], 'all', state.k); return `${n1(a.risk[0])} (${share(Math.round(a.risk[0]), a.inj)})`; }, 'num'],
+    [(s) => { const a = stats(cap[s], 'all', state.k); return `${n1(a.rand[0])} (${share(Math.round(a.rand[0]), a.inj)})`; }, 'num']]);
+});
+
+/* ---------- strategies ---------- */
+dash.draw('groups', (el) => {
+  const c = capOf(); if (!c) return failed('capture') ? fail(el) : null;
+  const names = Object.keys(c.injected).filter((g) => c.injected[g] > 0 && (GROUP_LABELS[g] || g.startsWith('family:')));
+  fillRows(el, names, [[(g) => GROUP_LABELS[g] || 'Family ' + g.slice(7), ''], [(g) => c.injected[g], 'num'],
+    [(g) => n1(stats(c, g, state.k).risk[0]), 'num'], [(g) => { const a = stats(c, g, state.k); return `${n1(a.rand[0])} (${rng(a.rand)})`; }, 'num'],
+    [(g) => share(Math.round(stats(c, g, state.k).risk[0]), c.injected[g]), 'num']]);
+});
+dash.draw('severity', (el) => {
+  const c = capOf(); if (!c) return failed('capture') ? fail(el) : null;
+  const pts = (src) => c.ks.filter((k) => k <= 40).map((k, i) => [k, 100 * src[i][0] / c.severity_total, 100 * src[i][1] / c.severity_total, 100 * src[i][2] / c.severity_total]);
+  lineChart(el, [{name: 'Risk-based', color: colorRisk, pts: pts(c.risk_severity)}, {name: 'Random', color: colorRand, dash: '6 4', pts: pts(c.random_severity)}],
+    {xl: 'Review capacity K (% of runs)', yl: '% of the total error severity reviewed', xmax: 40, ymax: 100, label: 'Share of total error severity in the reviewed set'});
+  const i = kIdx(c, state.k);
+  setSummary(el, `At K=${state.k}%: risk-based ${pct(c.risk_severity[i][0] / c.severity_total)} of the total severity, random ${pct(c.random_severity[i][0] / c.severity_total)}.`);
+});
+
+/* ---------- checks ---------- */
+dash.draw('stress', (el) => {
+  const ch = rows('checks'); if (!ch) return failed('checks') ? fail(el) : null;
+  const d = ch.stress[REPORT].filter((r) => r.effective > 0);
+  const items = d.map((r) => ({label: `${r.mode} ${r.check}`, value: r.own / r.effective, text: `${r.own}/${r.effective} own · any ${r.any}`,
+    color: r.own / r.effective >= 0.9 ? 'var(--series-1)' : r.own / r.effective >= 0.5 ? 'var(--series-3)' : 'var(--series-4)'}));
+  barChart(el, items, {label: 'Recall of each mode’s own check on forced runs', max: 1, W: 640});
+  const weak = d.filter((r) => r.own / r.effective < 0.9).map((r) => `${r.mode} ${pct(r.own / r.effective)}`);
+  setSummary(el, `Modes below 90% own-check recall: ${weak.join(', ') || 'none'}.`);
+});
+dash.draw('styles', (el) => {
+  const ch = rows('checks'); if (!ch) return;
+  const sty = ch.styles[REPORT], names = [...new Set(sty.map((r) => r.style))];
+  const modes = [...new Set(sty.map((r) => r.mode))];
+  const head = el.closest('table').querySelector('thead tr'); head.replaceChildren();
+  ['Mode', ...names].forEach((n, i) => { const th = document.createElement('th'); if (i) th.className = 'num'; th.textContent = n; head.appendChild(th); });
+  fillRows(el, modes, [[(m) => m, ''], ...names.map((n) => [(m) => { const r = sty.find((x) => x.mode === m && x.style === n); return r ? `${pct(r.caught / r.runs)} (${r.caught}/${r.runs})` : '—'; }, 'num'])]);
+});
+dash.draw('diag', (el) => {
+  const ch = rows('checks'); if (!ch) return;
+  const f = (v) => (v == null ? '—' : pct(v));
+  fillRows(el, ch.diagnostics, [[(r) => r.check, ''], [(r) => r.mode, ''], [(r) => r.weight, 'num'], [(r) => r.fires, 'num'], [(r) => r.mode_runs, 'num'], [(r) => f(r.precision), 'num'], [(r) => f(r.recall), 'num']]);
+});
+dash.draw('decoys', (el) => {
+  const ch = rows('checks'); if (!ch) return; const d = ch.decoys;
+  el.textContent = `False alarms: ${d.false_positives} of ${d.runs} clean decoy runs (built to look like errors) are flagged by some check (${pct1(d.false_positive_rate)}); on ordinary clean runs ${pct1(d.ordinary_clean_false_positive_rate)}.`;
+});
+
+/* ---------- snowball ---------- */
+dash.draw('snow', (el) => {
+  const s = rows('snowball'); if (!s) return failed('snowball') ? fail(el) : null;
+  const inc = s.find((i) => i.split === REPORT) || s[0];
+  const W = 560, H = 300, m = {l: 48, r: 12, t: 12, b: 40};
+  const svg = svgFor(el, W, H, 'Each affected answer: minute of the incident and chance it is reviewed at K=10%');
+  const x = d3.scaleLinear([0, Math.max(...inc.points.map((p) => p.t)) + 10], [m.l, W - m.r]), y = d3.scaleLinear([0, 1], [H - m.b, m.t]);
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(6));
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(pct));
+  svg.append('text').attr('x', W / 2).attr('y', H - 6).attr('text-anchor', 'middle').attr('font-size', 11).text(`Minutes since the first affected answer (${inc.incident}, ${inc.answers} answers, ${inc.households} households)`);
+  svg.append('text').attr('transform', `translate(12,${H / 2}) rotate(-90)`).attr('text-anchor', 'middle').attr('font-size', 11).text('Chance the answer is reviewed');
+  [['p_risk', colorRisk, 'risk-based'], ['p_random', colorRand, 'random']].forEach(([f, col], j) => {
+    inc.points.forEach((p) => svg.append('circle').attr('cx', x(p.t)).attr('cy', y(p[f])).attr('r', 5).attr('fill', col).attr('opacity', 0.8));
+    svg.append('text').attr('x', m.l + 8 + j * 110).attr('y', m.t + 12).attr('font-size', 11).attr('fill', col).text('● ' + ['risk-based', 'random'][j]);
+  });
+  setSummary(el, `Incident ${inc.incident}: every one of ${inc.answers} affected answers is flagged by a check (${inc.flagged}), so risk-based review reaches the incident quickly.`);
+});
+dash.draw('snowTable', (el) => {
+  const s = rows('snowball'); if (!s) return;
+  const list = []; s.forEach((i) => ['5', '10', '20'].forEach((k) => ['risk', 'random'].forEach((m) => list.push({i, k, m, o: i.outcomes[k][m]}))));
+  fillRows(el, list, [[(r) => r.i.incident, ''], [(r) => r.i.split, ''], [(r) => r.i.answers, 'num'], [(r) => r.i.households, 'num'], [(r) => r.k + '%', ''],
+    [(r) => (r.m === 'risk' ? 'Risk-based' : 'Random'), ''], [(r) => n1(r.o.reviewed), 'num'], [(r) => pct(r.o.found_share), 'num'],
+    [(r) => (r.o.first_min == null ? '—' : r.o.first_min), 'num'], [(r) => n1(r.o.reached_before_first), 'num'], [(r) => pct(r.o.root_cause_share), 'num']]);
+});
+
+/* ---------- quality over time ---------- */
+const parse = d3.timeParse('%Y-%m-%d');
+function dailyChart(el, key, label, yl, extra) {
+  const q = rows('quality'); if (!q) return failed('quality') ? fail(el) : null;
+  const W = 900, H = 280, m = {l: 48, r: 12, t: 12, b: 32};
+  const svg = svgFor(el, W, H, label);
+  const days = q.days.map((d) => ({...d, t: parse(d.day), v: key(d)}));
+  const x = d3.scaleTime(d3.extent(days, (d) => d.t), [m.l, W - m.r]), y = d3.scaleLinear([0, d3.max(days, (d) => d.v) * 1.1], [H - m.b, m.t]);
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(9));
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(pct));
+  svg.append('text').attr('transform', `translate(12,${H / 2}) rotate(-90)`).attr('text-anchor', 'middle').attr('font-size', 11).text(yl);
+  svg.append('path').attr('fill', 'none').attr('stroke', colorRisk).attr('stroke-width', 1.5).attr('d', d3.line().x((d) => x(d.t)).y((d) => y(d.v))(days));
+  days.filter((d) => d.incident).forEach((d) => svg.append('circle').attr('cx', x(d.t)).attr('cy', y(d.v)).attr('r', 5).attr('fill', 'var(--series-4)'));
+  if (extra) extra(svg, x, y);
+  return days;
+}
+dash.draw('qualityLede', (el) => {
+  const q = rows('quality'); if (!q) return;
+  el.textContent = `Over ${q.days.length} trading days the share of runs with an injected error averages ${pct1(q.regimes.calm.error_rate)} on calm days and ${pct1(q.regimes.stress.error_rate)} on market-stress days (${q.regimes.stress.days} days): errors are not injected more in stress, so the daily share only moves by chance and by incidents. Orange dots mark the days with a stale-snapshot incident.`;
+});
+dash.draw('daily', (el) => {
+  const days = dailyChart(el, (d) => d.errors / d.runs, 'Share of runs with an error, each day', 'Share of the day’s runs with an error');
+  if (days) setSummary(el, `Daily error share ranges from ${pct1(d3.min(days, (d) => d.v))} to ${pct1(d3.max(days, (d) => d.v))}.`);
+});
+dash.draw('flagged', (el) => {
+  const q = rows('quality'); if (!q) return;
+  const days = dailyChart(el, (d) => d.flag_share, 'Share of runs flagged by any check, each day', 'Share of the day’s runs flagged', (svg, x, y) =>
+    svg.append('line').attr('x1', x.range()[0]).attr('x2', x.range()[1]).attr('y1', y(q.limit)).attr('y2', y(q.limit)).attr('stroke', 'var(--series-4)').attr('stroke-dasharray', '5 4'));
+  if (days) setSummary(el, `Alert limit ${pct1(q.limit)}, set from the train days only.`);
+});
+dash.draw('monitor', (el) => {
+  const q = rows('quality'); if (!q) return; const m = q.monitor;
+  el.textContent = `Alert when the day's flagged share exceeds the limit (median plus four robust deviations of the train days, ${pct1(q.limit)}). On the ${m.eval_days} validation and test days it fires on ${m.alerted_incident_days} of ${m.incident_days} incident days and ${m.false_alarm_days} other days. Two incidents is too few to call this calibrated.`;
+});
 
 /* ---------- register ---------- */
-dash.draw('areaTier', (el) => {
-  if (failed('risks')) return showFail(el);
-  const rows = rowsOf('by_area_tier'); el.replaceChildren(); if (!rows) return; done(el);
-  const W = el.clientWidth, rowH = 34, H = ERROR_TYPES.length * rowH + 28;
-  const svg = svgFor(el, W, H, 'Stacked bar chart: agent failure types by error type and risk tier');
-  const left = Math.ceil(textWidth(svg, ERROR_TYPES, 12)) + 12;
-  const totals = ERROR_TYPES.map((a) => d3.sum(rows.filter((r) => r.area === a), (r) => r.n));
-  const x = d3.scaleLinear([0, d3.max(totals) || 1], [left, W - 28]);
-  const y = d3.scaleBand(ERROR_TYPES, [0, ERROR_TYPES.length * rowH]).padding(0.3);
-  axisStyle(svg.append('g').attr('transform', `translate(0,${ERROR_TYPES.length * rowH})`).call(d3.axisBottom(x).ticks(5).tickSize(-ERROR_TYPES.length * rowH).tickFormat(d3.format('d'))));
-  svg.append('g').selectAll('text').data(ERROR_TYPES).join('text').attr('x', left - 10).attr('y', (a) => y(a) + y.bandwidth() / 2).attr('dy', '0.35em').attr('text-anchor', 'end').attr('font-size', 12).text((a) => a);
-  const tip = tipFor(el);
-  ERROR_TYPES.forEach((a, i) => {
-    let acc = 0;
-    ['Critical', 'High', 'Medium', 'Low'].forEach((t) => {
-      const r = rows.find((d) => d.area === a && d.tier === t); if (!r || !r.n) return;
-      svg.append('rect').attr('class', 'grow').attr('x', x(acc)).attr('y', y(a)).attr('width', Math.max(0, x(acc + r.n) - x(acc) - 2)).attr('height', y.bandwidth()).attr('rx', 2).style('fill', TIER_FILL[t]).style('stroke', t === 'Low' ? 'var(--tier-low-line)' : 'none')
-        .on('mousemove', (e) => tip.show(e, a, [[TIER_FILL[t], `${t}: ${r.n} failure mode${r.n === 1 ? '' : 's'}`]])).on('mouseleave', () => tip.hide());
-      acc += r.n;
-    });
-    svg.append('text').attr('class', 'muted').attr('x', x(totals[i]) + 6).attr('y', y(a) + y.bandwidth() / 2).attr('dy', '0.35em').attr('font-size', 12).text(totals[i]);
-  });
-  setSummary(el, ERROR_TYPES.map((a) => `${a}: ${totals[ERROR_TYPES.indexOf(a)]} failure types, ${rows.find((r) => r.area === a && r.tier === 'Critical').n} Critical`).join('; ') + '.');
-});
-
-dash.draw('results', (el) => {
-  if (failed('risks')) return showFail(el);
-  const rows = rowsOf('by_result'); el.replaceChildren(); if (!rows) return; done(el);
-  const fill = {Fail: 'var(--cds-chart-status-critical)', Partial: 'var(--color-warn)', Pass: 'var(--color-ok)', 'Not run': 'var(--cds-chart-grid)'};
-  const W = el.clientWidth, rowH = 30, H = rows.length * rowH + 6;
-  const svg = svgFor(el, W, H, 'Bar chart: agent failure modes by detection result');
-  const left = Math.ceil(textWidth(svg, rows.map((r) => r.result), 12)) + 12;
-  const x = d3.scaleLinear([0, d3.max(rows, (r) => r.n) || 1], [left, W - 30]);
-  const y = d3.scaleBand(rows.map((r) => r.result), [0, rows.length * rowH]).padding(0.3);
-  rows.forEach((r) => {
-    svg.append('text').attr('x', left - 10).attr('y', y(r.result) + y.bandwidth() / 2).attr('dy', '0.35em').attr('text-anchor', 'end').attr('font-size', 12).text(r.result);
-    svg.append('rect').attr('class', 'grow').attr('x', left).attr('y', y(r.result)).attr('width', Math.max(0, x(r.n) - left)).attr('height', y.bandwidth()).attr('rx', 2).style('fill', fill[r.result]);
-    svg.append('text').attr('class', 'muted').attr('x', x(r.n) + 6).attr('y', y(r.result) + y.bandwidth() / 2).attr('dy', '0.35em').attr('font-size', 12).text(r.n);
-  });
-  setSummary(el, 'Detection results (our checks, stress set): ' + rows.map((r) => `${r.result} ${r.n}`).join(', ') + '.');
-});
-
-dash.draw('catTable', (el) => {
-  const rows = rowsOf('by_category'); el.replaceChildren(); if (!rows) return;
-  rows.forEach((r) => {
-    const tr = document.createElement('tr');
-    const bar = document.createElement('span'); bar.className = 'qa-bar' + (r.avg_rpn >= THRESHOLDS.critical ? ' hot' : ''); bar.style.width = Math.round(r.avg_rpn / MAX_RPN * 60) + 'px';
-    const avg = document.createElement('span'); avg.append(num1(r.avg_rpn), bar);
-    tr.append(td(r.category), td(intf(r.tests), 'num'), td(intf(r.run), 'num'), td(intf(r.fail), 'num'), td(r.pass_rate == null ? '—' : pct(r.pass_rate), 'num'), td(avg, 'num'), td(intf(r.max_rpn), 'num'));
-    el.appendChild(tr);
-  });
-});
-
-const resultPill = (r) => pill(r.result, 'r-' + r.result.split(' ')[0]);
-/** Failure-mode name, with a "Team-added" badge for modes the team added outside the workbook. */
-function testCell(r) {
-  if (!r.team_added) return td(r.test);
-  const b = document.createElement('span'); b.className = 'qa-badge neutral'; b.textContent = 'Team-added'; b.title = r.team_note;
-  const c = td(r.test); c.append(b); return c;
-}
-dash.draw('top10', (el) => {
-  const rows = rowsOf('top10'); el.replaceChildren(); if (!rows) return;
-  rows.forEach((r) => {
-    const tr = document.createElement('tr');
-    tr.append(td(intf(r.rank), 'num'), td(r.id, 'id'), testCell(r), td(r.area, 'hide-sm'), td(intf(r.rpn), 'num'), td(pill(r.tier, 't-' + r.tier)), td(resultPill(r)), td(r.mvp ? pill(r.mvp, 'mvp') : '', 'hide-sm'));
-    el.appendChild(tr);
-  });
-});
-
-/* register: search, filter, sort (page-local state) */
-const reg = {q: '', area: '', sort: 'rpn', dir: -1};
-const TIER_RANK = {Critical: 4, High: 3, Medium: 2, Low: 1};
-document.querySelectorAll('#qa-search').forEach((inp) => inp.addEventListener('input', () => { reg.q = inp.value.trim().toLowerCase(); dash.draw('register'); }));
-document.querySelectorAll('.qa-chip[data-area]').forEach((b) => b.addEventListener('click', () => {
-  reg.area = b.dataset.area;
-  document.querySelectorAll('.qa-chip[data-area]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
-  dash.draw('register');
-}));
-document.querySelectorAll('.qa-sort').forEach((b) => b.addEventListener('click', () => {
-  const k = b.dataset.sort;
-  reg.dir = reg.sort === k ? -reg.dir : (['id', 'test', 'area'].includes(k) ? 1 : -1); reg.sort = k;
-  document.querySelectorAll('.qa-sort').forEach((o) => { const th = o.parentElement; if (o === b) th.setAttribute('aria-sort', reg.dir > 0 ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort'); });
-  dash.draw('register');
-}));
+dash.draw('registerHead', (el) => { if (el.children.length) return; ['ID', 'Failure mode', 'Category', 'Type', 'RPN', 'Tier', 'Check', 'Runs (all)', 'Stress recall (test)'].forEach((h) => { const th = document.createElement('th'); th.textContent = h; el.appendChild(th); }); });
 dash.draw('register', (el) => {
-  const rows = rowsOf('risks'); el.replaceChildren(); if (!rows) return;
-  const val = (r) => reg.sort === 'tier' ? TIER_RANK[r.tier] : r[reg.sort];
-  rows.filter((r) => (!reg.area || r.area === reg.area) && (!reg.q || [r.id, r.test, r.what, r.category, r.control].join(' ').toLowerCase().includes(reg.q)))
-    .sort((a, b) => { const va = val(a), vb = val(b); return (typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb))) * reg.dir || b.rpn - a.rpn; })
-    .forEach((r) => {
-      const tr = document.createElement('tr');
-      tr.append(td(r.id, 'id'), testCell(r), td(r.area, 'hide-sm'), td(String(r.severity), 'num hide-sm'), td(String(r.likelihood), 'num hide-sm'), td(String(r.detectability), 'num hide-sm'),
-        td(intf(r.rpn), 'num'), td(pill(r.tier, 't-' + r.tier)), td(resultPill(r)), td(r.what, 'wrap hide-sm'), td(r.evidence, 'wrap hide-sm'));
-      el.appendChild(tr);
-    });
+  const r = rows('register'); if (!r) return failed('register') ? fail(el) : null;
+  fillRows(el, [...r].sort((a, b) => b.rpn - a.rpn), [[(x) => x.id, ''], [(x) => x.test, ''], [(x) => x.category, ''], [(x) => x.area, ''], [(x) => `${x.rpn} (${x.severity}×${x.likelihood}×${x.detectability})`, 'num'],
+    [(x) => x.tier + (x.high_impact ? ' · high-impact' : ''), ''], [(x) => x.check || '—', ''], [(x) => intf(x.runs), 'num'],
+    [(x) => (x.stress_test && x.stress_test.n ? `${pct(x.stress_test.own / x.stress_test.n)} (${x.stress_test.own}/${x.stress_test.n})` : '—'), 'num']]);
 });
 
-/* ---------- strategy comparison ---------- */
-/* Share of high-impact errors caught at team capacity, per strategy, against the ceiling (the most
-   any budget catches at this reviewer catch rate). Counts come from sim_meta.json; percentages are
-   count / injected. */
-dash.draw('splitTable', (el) => {
-  const c = current(), m = meta(); el.replaceChildren(); if (!c) return;
-  const row = (name, g, b) => {
-    const tr = document.createElement('tr');
-    const n = (t) => { const x = td(intf(t[0]), 'num'); x.title = rangeText(t); return x; };
-    tr.append(td(name), td(g), n(b.injected), n(b.caught), n(b.never_selected), n(b.reviewed_not_caught), n(b.missed));
-    el.appendChild(tr);
-  };
-  const strategies = [['Random sampling', c.random], ['Risk-based', c.risk]];
-  strategies.forEach(([name, cell]) => { row(name, 'High-impact', cell.hi); row(name, 'All errors', cell.all); });
-  const head = document.createElement('tr'); const h = td(`By failure mode (Lopa's three), real error counts, not oversampled`, 'mode-head'); h.colSpan = 7; head.append(h); el.appendChild(head);
-  Object.entries(m.lopa_modes).forEach(([mode, ids]) => strategies.forEach(([name, cell]) => row(name, `${mode} (${ids.join(', ')})`, cell.by_mode[mode])));
-});
-
-/* ---------- method ---------- */
-dash.draw('assumptions', (el) => {
-  const m = meta(); el.replaceChildren(); if (!m) return;
-  const fmt = (v) => (typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k}: ${x}`).join(', ') : String(v));
-  const OLD = /^(FATIGUE|LOAD|PLAUSIBLE|SNOWBALL|ROOT_CAUSE|INVESTIGATION|QUALITY|DRIFT|ALERT|CANARY|CORRECTION|MIN_CANARIES|MIN_PER_REVIEW|GUARDRAIL|TEAM_CAPACITY|MIN_INJECTED|INJECTION_WEIGHT)/;
-  m.assumptions.filter((a) => !OLD.test(a.name)).forEach((a) => {
-    const tr = document.createElement('tr');
-    tr.append(td(a.name, 'id'), td(fmt(a.value), 'num wrap-sm'), td(a.unit), td(a.comment.replace(/^ASSUMPTION[^:]*:\s*/, ''), 'wrap'));
-    el.appendChild(tr);
-  });
-});
-
-/* ---------- tabs ---------- */
-const TAB_ALIASES = {strategy: 'strategies'};
+/* ---------- tabs and sliders ---------- */
 function openTab(name, link) {
-  name = TAB_ALIASES[name] || name;
   let found = false;
   document.querySelectorAll('[data-panel]').forEach((p) => { const on = p.dataset.panel === name; p.hidden = !on; if (on) found = true; });
   if (!found) return;
@@ -190,7 +237,8 @@ function openTab(name, link) {
   if (link) dash.setLink(name); else dash.refresh();
 }
 document.querySelectorAll('.qa-tab').forEach((t) => t.addEventListener('click', () => openTab(t.dataset.tab, true)));
-document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => openTab(b.dataset.goto, true)));
-const startTab = location.hash.slice(1);
-if (startTab) openTab(startTab, false);
+document.querySelectorAll('input[data-k]').forEach((s) => s.addEventListener('input', () => {
+  state.k = +s.value; document.querySelectorAll('input[data-k]').forEach((o) => { o.value = s.value; }); dash.refresh(); }));
+document.querySelectorAll('select[data-group]').forEach((s) => s.addEventListener('change', () => { state.group = s.value; dash.refresh(); }));
+if (location.hash.slice(1)) openTab(location.hash.slice(1), false);
 window.addEventListener('hashchange', () => openTab(location.hash.slice(1), false));

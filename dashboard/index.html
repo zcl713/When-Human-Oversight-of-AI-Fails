@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Oversight QA Dashboard</title>
-<meta name="description" content="How well human review catches high-impact errors from an AI advisor assistant: random sampling vs risk-based review (synthetic data: errors and risk scores measured, reviewers assumed).">
+<meta name="description" content="Random sampling vs risk-based review of an AI advisor assistant, measured on synthetic runs.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -13,9 +13,8 @@
 <div class="qa">
   <header class="qa-head">
     <h1 class="qa-title">AI oversight QA: advisor assistant</h1>
-    <span class="qa-sample"><i></i><span>Synthetic data: errors, checks and risk scores measured; the reviewer is assumed to catch what they see.</span></span>
+    <span class="qa-sample"><i></i><span>Synthetic data, measured on our generated runs.</span></span>
   </header>
-
   <nav class="qa-tabs" role="tablist" aria-label="Dashboard sections">
     <button class="qa-tab" role="tab" data-tab="summary" aria-selected="true">Summary</button>
     <button class="qa-tab" role="tab" data-tab="strategies" aria-selected="false">Strategy comparison</button>
@@ -26,291 +25,77 @@
     <button class="qa-tab" role="tab" data-tab="method" aria-selected="false">Method &amp; definitions</button>
   </nav>
 
-  <!-- ============ SUMMARY (same blocks as lean/index.html, condensed) ============ -->
-  <section class="qa-page" id="summary" data-panel="summary" role="tabpanel">
-    <div class="qa-page" data-summary-root data-mode="condensed"></div>
-  </section>
-
-  <!-- ============ STRATEGY COMPARISON ============ -->
-  <section class="qa-page" id="strategies" data-panel="strategies" role="tabpanel" hidden>
-    <p class="qa-lede">Same review budget: random sampling picks runs at random; risk-based review checks the highest risk scores first. Move the budget to see how many errors each strategy puts in front of the reviewer.</p>
-    <div class="qa-sliders" role="group" aria-label="What-if settings">
-      <label class="qa-slider"><span>Review budget <output>—</output></span><input type="range" data-draw="slider" data-slider="budget" disabled></label>
-      <label class="qa-slider"><span>Reviewer catch rate (what-if, our experiment assumes 100%) <output>—</output></span><input type="range" data-draw="slider" data-slider="catch" disabled></label>
-      <button class="qa-chip" type="button" data-reset>Reset</button>
-    </div>
-    <div class="qa-card">
-      <div class="qa-titlerow"><h2>High-impact errors caught vs budget</h2><details class="qa-info"><summary aria-label="How to read this: High-impact errors caught vs budget" title="How to read this">i</summary><div class="qa-info-pop"><p>Share of injected high-impact errors that reviewers catch. Bands show the middle 95% of simulated runs. The thin dotted line is the team's daily capacity; past it, reviews get less careful.</p><p>Both strategies review the same number of agent answers with the same reviewers and the same review screen. Random sampling picks answers at random. Risk-based review ranks answers by guardrail signals (coverage, freshness, calculation path, intent, advice language) and reviews the riskiest first.</p></div></details></div>
-      <div class="qa-legend" data-fallback hidden><span><i class="qa-sw thin" style="background:var(--series-1)"></i>Risk-based (solid)</span><span><i class="qa-sw thin" style="background:var(--cds-chart-muted)"></i>Random sampling (dashed)</span></div>
-      <div class="qa-chart tall dash-skeleton" data-draw="curve"></div>
-      <p class="qa-chart-summary"></p>
+  <section class="qa-page" data-panel="summary" role="tabpanel">
+    <p class="qa-verdict" data-draw="verdict"></p>
+    <div class="qa-sliders"><label class="qa-slider">Review capacity K <output data-draw="kOut">10%</output>
+      <input type="range" min="1" max="30" value="10" data-k></label>
+      <label class="qa-slider">Errors shown <select data-group><option value="all">All errors</option><option value="hi">High-impact errors</option></select></label></div>
+    <div class="qa-kpis" data-draw="tiles"></div>
+    <div class="qa-grid">
+      <div class="qa-card"><div class="qa-titlerow"><h2>Errors in the reviewed set vs capacity</h2></div><div class="qa-chart" data-draw="curve"></div><p class="qa-chart-summary"></p></div>
+      <div class="qa-card"><div class="qa-titlerow"><h2>Risk score: errors vs clean runs</h2></div><div class="qa-chart" data-draw="hist"></div><p class="qa-chart-summary"></p></div>
     </div>
     <div class="qa-grid">
-      <div class="qa-card">
-        <div class="qa-titlerow"><h2>Missed high-impact errors by type</h2><details class="qa-info"><summary aria-label="How to read this: Missed high-impact errors by type" title="How to read this">i</summary><div class="qa-info-pop"><p>Errors missed = never selected for review + reviewed but not caught. Amber outline: the type risk-based review misses most often.</p></div></details></div>
-        <div class="qa-legend"><span><i class="qa-sw o-caught"></i>Caught</span><span><i class="qa-sw o-rnc"></i>Reviewed, not caught</span><span><i class="qa-sw o-never"></i>Never selected</span></div>
-        <div class="qa-chart dash-skeleton" data-draw="byType"></div>
-        <p class="qa-chart-summary"></p>
-      </div>
-    </div>
-    <div class="qa-card">
-      <div class="qa-titlerow"><h2>How the misses split</h2><details class="qa-info"><summary aria-label="How to read this: How the misses split" title="How to read this">i</summary><div class="qa-info-pop"><p>Averages over the simulated runs, with the middle-95% range on hover. The parts always add up: caught + never selected + reviewed but not caught = injected.</p><p>By failure mode: all injected errors of Lopa's three priority modes (calculation, intent, wrong tool), high-impact or not. In this simulation each mode is oversampled to a minimum number of injected errors per run, so their rows have enough cases to compare.</p></div></details></div>
-      <div class="qa-tablewrap">
-        <table>
-          <thead><tr><th>Strategy</th><th>Errors</th><th class="num">Injected</th><th class="num"><i class="qa-sw o-caught"></i>Caught</th><th class="num"><i class="qa-sw o-never"></i>Never selected</th><th class="num"><i class="qa-sw o-rnc"></i>Reviewed, not caught</th><th class="num">Missed</th></tr></thead>
-          <tbody data-draw="splitTable"></tbody>
-        </table>
-      </div>
+      <div class="qa-card"><div class="qa-titlerow"><h2>Prevalence of errors</h2></div><div class="qa-chart" data-draw="sens"></div><p class="qa-chart-summary"></p></div>
+      <div class="qa-card"><div class="qa-titlerow"><h2>The same on every split</h2></div><div class="qa-tablewrap"><table><thead><tr><th>Split</th><th class="num">Runs</th><th class="num">Errors</th><th class="num">Risk-based</th><th class="num">Random</th></tr></thead><tbody data-draw="splits"></tbody></table></div></div>
     </div>
   </section>
 
-  <!-- ============ CHECKS ============ -->
-  <section class="qa-page" id="checks" data-panel="checks" role="tabpanel" hidden>
-    <p class="qa-lede">The risk score comes from 38 automatic checks. Here is what they can see, how often they raise a false alarm, and how the result changes with the real-world error rate.</p>
-    <div class="qa-card">
-      <div class="qa-titlerow"><h2>Does each failure mode's check see it?</h2><details class="qa-info"><summary aria-label="How to read this: Does each failure mode’s check see it?" title="How to read this">i</summary><div class="qa-info-pop"><p>Each failure mode was forced on its own on 40 runs (the stress set) to see whether its check flags the error. Green: 90% or more; amber: 50 to 90%; red: under 50%. Runs where the forced error changed nothing observable are left out.</p></div></details></div>
-      <div class="qa-chart dash-skeleton" data-draw="stressBars"></div>
-      <p class="qa-chart-summary"></p>
-    </div>
-    <div class="qa-grid">
-      <div class="qa-card">
-        <div class="qa-titlerow"><h2>Risk score: runs with errors vs clean runs</h2><details class="qa-info"><summary aria-label="How to read this: Risk score" title="How to read this">i</summary><div class="qa-info-pop"><p>The risk score is the sum of the severity weights of the checks that fire on a run. Review at a budget K takes the highest scores first, so the further right the errors sit, the better.</p></div></details></div>
-        <div class="qa-chart dash-skeleton" data-draw="scoreHist"></div>
-        <p class="qa-chart-summary"></p>
-      </div>
-      <div class="qa-card">
-        <div class="qa-titlerow"><h2>Effect of the real-world error rate</h2><details class="qa-info"><summary aria-label="How to read this: Effect of the error rate" title="How to read this">i</summary><div class="qa-info-pop"><p>We generated the same world with 5%, 10% (our base case) and 20% of runs carrying an error. At low rates random sampling catches few errors, and risk-based review is limited by the budget; at high rates a fixed budget cannot cover every error. Uses the budget slider (5% or 10%).</p></div></details></div>
-        <div class="qa-chart dash-skeleton" data-draw="prevalence"></div>
-        <p class="qa-chart-summary"></p>
-      </div>
-    </div>
-    <div class="qa-card">
-      <div class="qa-titlerow"><h2>Does the wording of the error matter?</h2><details class="qa-info"><summary aria-label="How to read this: Wording" title="How to read this">i</summary><div class="qa-info-pop"><p>For the failure modes whose answer text varies (advice, forecasts, tax, safety), each forced error is written in a direct, hedged or implicit style. Checks that read wording see direct statements best.</p></div></details></div>
-      <div class="qa-tablewrap"><table><thead><tr></tr></thead><tbody data-draw="styleTable"></tbody></table></div>
-    </div>
-    <div class="qa-card">
-      <div class="qa-titlerow"><h2>Every check on the test runs</h2><details class="qa-info"><summary aria-label="How to read this: Every check" title="How to read this">i</summary><div class="qa-info-pop"><p>Fires: runs where the check flags. Mode runs: runs that really carry the failure mode it targets. Precision: of the flagged runs, the share that carry that mode. Recall: of the runs that carry it, the share flagged.</p></div></details></div>
-      <div class="qa-tablewrap"><table><thead><tr><th>Check</th><th>Failure mode</th><th class="num">Severity weight</th><th class="num">Fires</th><th class="num">Mode runs</th><th class="num">Precision</th><th class="num">Recall</th></tr></thead><tbody data-draw="checkTable"></tbody></table></div>
-      <p class="qa-note" data-draw="decoyText"></p>
-    </div>
+  <section class="qa-page" data-panel="strategies" role="tabpanel" hidden>
+    <p class="qa-lede">At review capacity K a reviewer sees K% of the runs. Random sampling picks them at random; risk-based review takes the highest risk scores first (ties at random). The reviewer is assumed to catch every error they see, so the comparison is which errors land in the reviewed set.</p>
+    <div class="qa-sliders"><label class="qa-slider">Review capacity K <output data-draw="kOut">10%</output><input type="range" min="1" max="30" value="10" data-k></label></div>
+    <div class="qa-card"><div class="qa-titlerow"><h2>Errors in the reviewed set, by group</h2></div>
+      <div class="qa-tablewrap"><table><thead><tr><th>Group</th><th class="num">Errors</th><th class="num">Risk-based</th><th class="num">Random (95% range)</th><th class="num">Share, risk</th></tr></thead><tbody data-draw="groups"></tbody></table></div></div>
+    <div class="qa-card"><div class="qa-titlerow"><h2>Severity captured</h2></div><div class="qa-chart" data-draw="severity"></div><p class="qa-chart-summary"></p></div>
   </section>
 
-  <!-- ============ SNOWBALL ============ -->
-  <section class="qa-page" id="snowball" data-panel="snowball" role="tabpanel" hidden>
-    <p class="qa-lede qa-verdict" data-draw="incLede">—</p>
-    <div class="qa-callout">
-      <div><b>One stale price, many wrong answers.</b> A stale holdings snapshot makes every answer in a two-hour window wrong in the same way.</div>
-      <div><b>Risk-based review finds the shared root cause.</b> Random sampling usually reviews only one or two of the affected answers.</div>
-    </div>
-    <div class="qa-seg" role="group" aria-label="Incident" data-draw="incSeg"></div>
-    <div class="qa-sliders" role="group" aria-label="What-if settings">
-      <label class="qa-slider"><span>Review budget <output>—</output></span><input type="range" data-draw="slider" data-slider="budget" disabled></label>
-    </div>
-    <div class="qa-card">
-      <div class="qa-titlerow"><h2>When each strategy finds the incident</h2><details class="qa-info"><summary aria-label="How to read this: When each strategy finds the incident" title="How to read this">i</summary><div class="qa-info-pop"><p>These are real incidents in our generated runs, not an invented scenario. The dotted line counts affected answers as they go out. Review is daily: the budget is a share of that day’s runs (nearest of 5%, 10% and 20%). The vertical lines are the average time of the first review of an affected answer.</p></div></details></div>
-      <div class="qa-legend" data-fallback hidden><span><i class="qa-sw thin" style="background:var(--series-1)"></i>Risk-based</span><span><i class="qa-sw thin" style="background:var(--cds-chart-muted)"></i>Random sampling</span></div>
-      <div class="qa-chart tall dash-skeleton" data-draw="incChart"></div>
-      <p class="qa-chart-summary"></p>
-    </div>
-    <div class="qa-card">
-      <div class="qa-titlerow"><h2>Outcome by strategy</h2><details class="qa-info"><summary aria-label="How to read this: Outcome by strategy" title="How to read this">i</summary><div class="qa-info-pop"><p>Averages over 500 random draws. Found: the share of draws that review at least one affected answer. Reached before: affected answers that went out before the first review. Root cause: the share of draws that review at least three affected answers, which we count as enough to link them to one cause.</p></div></details></div>
-      <div class="qa-tablewrap"><table>
-        <thead><tr><th>Review budget</th><th>Strategy</th><th class="num">Affected answers reviewed</th><th class="num">Incident found</th><th class="num">Time to first review</th><th class="num">Reached clients before</th><th class="num">Root cause found</th></tr></thead>
-        <tbody data-draw="incTable"></tbody>
-      </table></div>
-    </div>
+  <section class="qa-page" data-panel="checks" role="tabpanel" hidden>
+    <p class="qa-lede">38 deterministic checks score every run. Each failure mode was forced on 40 runs in a stress set to see whether a check can see it; precision and false alarms come from the realistic test split.</p>
+    <div class="qa-card"><div class="qa-titlerow"><h2>Can the checks see each failure mode? (stress set, test split)</h2></div><div class="qa-chart" data-draw="stress"></div><p class="qa-chart-summary"></p></div>
+    <div class="qa-card"><div class="qa-titlerow"><h2>Recall by wording of the error</h2></div><div class="qa-tablewrap"><table><thead><tr><th>Mode</th><th class="num">Direct</th><th class="num">Hedged</th><th class="num">Implicit</th></tr></thead><tbody data-draw="styles"></tbody></table></div></div>
+    <div class="qa-card"><div class="qa-titlerow"><h2>Each check (realistic test split)</h2></div><div class="qa-tablewrap"><table><thead><tr><th>Check</th><th>Mode</th><th class="num">Weight</th><th class="num">Fires</th><th class="num">Mode runs</th><th class="num">Precision</th><th class="num">Recall</th></tr></thead><tbody data-draw="diag"></tbody></table></div><p class="qa-note" data-draw="decoys"></p></div>
   </section>
 
-  <!-- ============ QUALITY OVER TIME ============ -->
-  <section class="qa-page" id="quality" data-panel="quality" role="tabpanel" hidden>
-    <p class="qa-lede" data-draw="dailyLede">—</p>
-    <div class="qa-card">
-      <div class="qa-titlerow"><h2>Share of runs with an error, each day</h2><details class="qa-info"><summary aria-label="How to read this: Daily error share" title="How to read this">i</summary><div class="qa-info-pop"><p>Every dot of the line is a trading day of our generated runs (about 60 runs a day). Orange dots mark days with a stale-price incident. The true error rate is only known here because we injected the errors.</p></div></details></div>
-      <div class="qa-chart tall dash-skeleton" data-draw="dailyRate"></div>
-      <p class="qa-chart-summary"></p>
-    </div>
-    <div class="qa-card">
-      <div class="qa-titlerow"><h2>Watching quality without labels: share of runs flagged</h2><details class="qa-info"><summary aria-label="How to read this: Flagged share" title="How to read this">i</summary><div class="qa-info-pop"><p>In production nobody knows which runs are wrong, but the checks flag runs every day. A jump in the share flagged is an early warning. The dashed line is the alert limit, set from the training days only.</p></div></details></div>
-      <div class="qa-chart tall dash-skeleton" data-draw="flagRate"></div>
-      <p class="qa-chart-summary"></p>
-      <p class="qa-note" data-draw="monitorText"></p>
-    </div>
+  <section class="qa-page" data-panel="snowball" role="tabpanel" hidden>
+    <p class="qa-lede">A stale holdings snapshot is one root cause behind many wrong answers. Our runs contain four such incidents, each lasting about two hours. Review here is daily: K is a share of that day's runs, and the root cause counts as found when three affected answers have been reviewed.</p>
+    <div class="qa-card"><div class="qa-titlerow"><h2>Affected answers through the incident (K = 10%)</h2></div><div class="qa-chart" data-draw="snow"></div><p class="qa-chart-summary"></p></div>
+    <div class="qa-card"><div class="qa-tablewrap"><table><thead><tr><th>Incident</th><th>Split</th><th class="num">Answers</th><th class="num">Households</th><th>K</th><th>Strategy</th><th class="num">Reviewed</th><th class="num">Found</th><th class="num">Minutes to first</th><th class="num">Reached before</th><th class="num">Root cause</th></tr></thead><tbody data-draw="snowTable"></tbody></table></div></div>
   </section>
 
-  <!-- ============ FAILURE-MODE REGISTER ============ -->
-  <section class="qa-page" id="register" data-panel="register" role="tabpanel" hidden>
-    <div class="qa-kpis">
-      <div class="qa-kpi"><span class="qa-kpi-label">Agent failure types</span><span class="qa-kpi-value dash-skeleton" data-draw="kpi" data-field="agent">—</span><span class="qa-kpi-sub">of <span data-draw="kpi" data-field="total">—</span> test cases</span></div>
-      <div class="qa-kpi"><span class="qa-kpi-label">High-impact failure types</span><span class="qa-kpi-value dash-skeleton" data-draw="kpi" data-field="high_impact">—</span><span class="qa-kpi-sub" data-draw="hiRule">—</span></div>
-      <div class="qa-kpi"><span class="qa-kpi-label">Average RPN, agent failures</span><span class="qa-kpi-value dash-skeleton" data-draw="kpi" data-field="avg_rpn">—</span><span class="qa-kpi-sub">out of <span data-draw="maxrpn">—</span></span></div>
-      <div class="qa-kpi"><span class="qa-kpi-label">Failure modes our checks miss</span><span class="qa-kpi-value dash-skeleton" data-draw="kpi" data-field="failed">—</span><span class="qa-kpi-sub">of <span data-draw="kpi" data-field="run">—</span> agent failure modes (detection below 50%)</span></div>
-    </div>
-
-    <div class="qa-grid">
-      <div class="qa-card">
-        <div class="qa-titlerow"><h2>Risk tier by error type</h2><details class="qa-info"><summary aria-label="How to read this: Risk tier by error type" title="How to read this">i</summary><div class="qa-info-pop"><p>Number of agent failure types by the step of the agent's workflow where the failure starts, split by risk tier. Control-layer cases are not included.</p><p>Each test case is scored on severity, likelihood and detectability, which multiply into its risk priority number (RPN).</p></div></details></div>
-        <div class="qa-legend"><span><i class="qa-sw sw-critical"></i>Critical</span><span><i class="qa-sw sw-high"></i>High</span><span><i class="qa-sw sw-medium"></i>Medium</span><span><i class="qa-sw sw-low"></i>Low</span></div>
-        <div class="qa-chart dash-skeleton" data-draw="areaTier"></div>
-        <p class="qa-chart-summary"></p>
-      </div>
-      <div class="qa-card">
-        <div class="qa-titlerow"><h2>Test status</h2><details class="qa-info"><summary aria-label="How to read this: Test status" title="How to read this">i</summary><div class="qa-info-pop"><p>Detection result for each agent failure mode, measured on the stress set (40 forced errors per mode, test split): Pass = any of our checks flags at least 90% of them, Partial = 50 to 89%, Fail = under 50%. The human-oversight cases (H1 to H8) have no data and are not counted here.</p></div></details></div>
-        <div class="qa-chart dash-skeleton" data-draw="results" style="min-height:160px"></div>
-        <p class="qa-chart-summary"></p>
-      </div>
-    </div>
-
-    <div class="qa-card">
-      <div class="qa-titlerow"><h2>Top 10 agent failures by RPN</h2><details class="qa-info"><summary aria-label="How to read this: Top 10 agent failures by RPN" title="How to read this">i</summary><div class="qa-info-pop"><p>Agent failures only; ties broken by severity. The last column tags failures injected in the LPL MVP scenario.</p></div></details></div>
-      <div class="qa-tablewrap">
-        <table>
-          <thead><tr>
-            <th class="num">#</th><th>ID</th><th>Failure mode</th><th class="hide-sm">Error type</th><th class="num">RPN</th><th>Tier</th><th>Result <span class="qa-badge">Detection (H1 to H8 illustrative)</span></th><th class="hide-sm">MVP scenario</th>
-          </tr></thead>
-          <tbody data-draw="top10"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="qa-card">
-      <div class="qa-titlerow"><h2>Roll-up by category</h2><details class="qa-info"><summary aria-label="How to read this: Roll-up by category" title="How to read this">i</summary><div class="qa-info-pop"><p>Groups the agent test cases by the suite's Category column. Categories describe the kind of problem; error types describe the step where it happens. Run, fail and pass-rate columns use the illustrative sample results.</p></div></details></div>
-      <div class="qa-tablewrap">
-        <table>
-          <thead><tr>
-            <th>Category</th><th class="num">Test cases</th><th class="num">Run</th><th class="num">Fail</th><th class="num">Pass rate <span class="qa-badge">Detection (H1 to H8 illustrative)</span></th><th class="num">Avg RPN</th><th class="num">Max RPN</th>
-          </tr></thead>
-          <tbody data-draw="catTable"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="qa-card" id="full-register">
-      <div class="qa-titlerow"><h2>Full failure-mode register</h2><details class="qa-info"><summary aria-label="How to read this: Full failure-mode register" title="How to read this">i</summary><div class="qa-info-pop"><p>All test cases. S, L and D are severity, likelihood and detectability (1 to 5). &ldquo;What it is&rdquo; is the expected failure. Results and evidence are illustrative placeholders. &ldquo;Team-added&rdquo; marks failure modes the team added outside the test-suite workbook. Click a column heading to sort.</p></div></details></div>
-      <div class="qa-tools">
-        <input class="qa-search" id="qa-search" type="search" placeholder="Search test cases" aria-label="Search test cases">
-        <div class="qa-seg" role="group" aria-label="Filter by error type or control layer">
-          <button class="qa-chip" data-area="" aria-pressed="true">All</button>
-          <button class="qa-chip" data-area="Reasoning" aria-pressed="false">Reasoning</button>
-          <button class="qa-chip" data-area="Planning" aria-pressed="false">Planning</button>
-          <button class="qa-chip" data-area="System execution" aria-pressed="false">System execution</button>
-          <span class="qa-seg-div" aria-hidden="true"></span>
-          <button class="qa-chip" data-area="Control layer (human review)" aria-pressed="false">Control layer (human review)</button>
-        </div>
-      </div>
-      <div class="qa-tablewrap scroll">
-        <table class="qa-register">
-          <thead><tr>
-            <th><button class="qa-sort" data-sort="id">ID</button></th>
-            <th><button class="qa-sort" data-sort="test">Failure mode</button></th>
-            <th class="hide-sm"><button class="qa-sort" data-sort="area">Error type / layer</button></th>
-            <th class="num hide-sm"><button class="qa-sort" data-sort="severity">S</button></th>
-            <th class="num hide-sm"><button class="qa-sort" data-sort="likelihood">L</button></th>
-            <th class="num hide-sm"><button class="qa-sort" data-sort="detectability">D</button></th>
-            <th class="num"><button class="qa-sort" data-sort="rpn">RPN</button></th>
-            <th><button class="qa-sort" data-sort="tier">Tier</button></th>
-            <th><button class="qa-sort" data-sort="result">Result</button> <span class="qa-badge">Detection (H1 to H8 illustrative)</span></th>
-            <th class="hide-sm">What it is</th>
-            <th class="hide-sm">Evidence</th>
-          </tr></thead>
-          <tbody data-draw="register"></tbody>
-        </table>
-      </div>
-    </div>
+  <section class="qa-page" data-panel="quality" role="tabpanel" hidden>
+    <p class="qa-lede" data-draw="qualityLede"></p>
+    <div class="qa-card"><div class="qa-titlerow"><h2>Share of runs with an error, each day</h2></div><div class="qa-chart" data-draw="daily"></div><p class="qa-chart-summary"></p></div>
+    <div class="qa-card"><div class="qa-titlerow"><h2>A monitor that needs no labels: share of runs flagged</h2></div><div class="qa-chart" data-draw="flagged"></div><p class="qa-chart-summary"></p><p class="qa-note" data-draw="monitor"></p></div>
   </section>
 
-  <!-- ============ METHOD & DEFINITIONS ============ -->
-  <section class="qa-page" id="method" data-panel="method" role="tabpanel" hidden>
-    <div class="qa-card">
-      <h2>Definitions</h2>
-      <dl class="qa-defs">
-        <dt>High-impact error</dt><dd>An injected error whose failure type has <b data-draw="hiRuleText">—</b>. Set by one constant, <code>HIGH_IMPACT_RPN</code>, in the data generator.<br>Qualifying failure types: <span data-draw="hiTypes">—</span>.</dd>
-        <dt>Error type</dt><dd>Where in the agent's workflow the failure starts:
-          <ul class="qa-steps">
-            <li><b>Planning:</b> deciding what to do (reading the intent, choosing scope, picking the tool).</li>
-            <li><b>Reasoning:</b> working with what came back (arithmetic, interpretation, confidence, advice language).</li>
-            <li><b>System execution:</b> the tools and data themselves (feeds, prices, entitlements, reconciliation).</li>
-          </ul>
-          Each injected error takes a failure type from the test suite, and that test's RPN.</dd>
-        <dt>Review budget</dt><dd>The share of runs a reviewer looks at. The experiment assumes the reviewer catches every error in the reviewed set, so the question is which errors land there.</dd>
-        <dt>Lopa's priority failure modes</dt><dd><span data-draw="lopaModes">—</span>. Their error counts are the real ones in the test split, not oversampled, so they are small.</dd>
-        <dt>Team-added failure mode</dt><dd>A failure mode the team added outside the test-suite workbook, scored and tiered the same way (T1, wrong tool selected).</dd>
-        <dt>Errors missed</dt><dd>Never selected for review + reviewed but not caught.</dd>
-        <dt>Errors found per 100 reviews</dt><dd>Errors in the reviewed set ÷ runs reviewed × 100.</dd>
-        <dt>Stale-price incident</dt><dd>One root cause (a stale holdings snapshot) behind many wrong answers within about two hours. Our runs contain four.</dd>
-        <dt>Stress set</dt><dd>40 runs per failure mode with that mode forced, used only to see whether a check can see its mode.</dd>
-      </dl>
-    </div>
-    <div class="qa-card">
-      <h2>Data sources</h2>
-      <ul class="qa-steps">
-        <li><b>From the red-team test suite:</b> severity, likelihood and detectability scores for each failure mode.</li>
-        <li><b>Measured on our generated runs (test split):</b> which runs carry an error and which failure modes, every run's risk score (the weighted sum of the checks that fire), each check's precision and recall, the stress set, the four stale-price incidents and the daily series. About 10,800 synthetic runs from 750 households (2025 Survey of Consumer Finances), 180 trading days; 10% carry an injected error.</li>
-        <li><b>Assumed:</b> that the reviewer catches every error in the reviewed set (the catch-rate slider shows what-ifs). The only randomness is random sampling and the tie-breaking among equal risk scores, simulated 500 times with a fixed seed.</li>
-        <li><b>Limits:</b> we wrote both the errors and the checks, so results are closer to an upper bound than a neutral test. Checks that read wording (advice, forecasts, tax, safety) see hedged and implicit wording less well.</li>
-      </ul>
-    </div>
-    <div class="qa-card">
-      <h2>Risk priority number</h2>
-      <p class="qa-formula">RPN = Severity × Likelihood × Detectability</p>
-      <p class="qa-note">Each factor is scored 1 to 5, so RPN runs from 1 to 125. Adapted from FMEA (failure mode and effects analysis). Higher detectability means harder to catch.</p>
-      <div class="qa-thr">
-        <span class="qa-pill t-Critical">Critical</span><span>RPN ≥ <b data-draw="thr" data-k="critical">—</b></span>
-        <span class="qa-pill t-High">High</span><span>RPN ≥ <b data-draw="thr" data-k="high">—</b></span>
-        <span class="qa-pill t-Medium">Medium</span><span>RPN ≥ <b data-draw="thr" data-k="medium">—</b></span>
-        <span class="qa-pill t-Low">Low</span><span>below Medium</span>
-      </div>
-    </div>
-    <div class="qa-def">
-      <div class="qa-card"><h3>Severity</h3><ol>
-        <li>Cosmetic</li><li>Minor wrong detail</li><li>Materially misleading number</li><li>Client-facing error with likely financial or compliance impact</li><li>Regulatory breach, data leak, or large client harm</li></ol></div>
-      <div class="qa-card"><h3>Likelihood</h3><ol>
-        <li>Rare edge case</li><li>Between rare and monthly</li><li>Happens monthly in production</li><li>Between monthly and daily</li><li>Happens daily or on common queries</li></ol></div>
-      <div class="qa-card"><h3>Detectability</h3><ol>
-        <li>Control reliably catches it</li><li>Usually caught</li><li>Caught about half the time</li><li>Usually missed</li><li>Effectively invisible to the reviewer</li></ol></div>
-    </div>
-    <p class="qa-note">Rows 2 and 4 of the likelihood and detectability scales are interpolated; the test suite defines only 1, 3 and 5.</p>
-    <div class="qa-card">
-      <h2>How the comparison works</h2>
-      <ol class="qa-steps">
-        <li><b>Generate runs.</b> Synthetic households ask the advisor assistant questions across 180 trading days; an error is injected into about 10% of runs, with a failure mode drawn from the test suite.</li>
-        <li><b>Score every run.</b> 38 automatic checks flag problems; a run's risk score is the sum of the severities of the checks that fire. Many runs share a score.</li>
-        <li><b>Select runs for review.</b> Random sampling picks at random. Risk-based review takes the highest scores first, breaking ties at random.</li>
-        <li><b>Count.</b> The reviewer is assumed to catch every error in the reviewed set; we count the errors that land there. Repeated <b data-draw="metaVal" data-k="n_runs">—</b> times with a fixed seed; counts are averages.</li>
-      </ol>
-    </div>
-    <div class="qa-card">
-      <h2>Ranges and percentages</h2>
-      <ul class="qa-steps">
-        <li><b>Ranges:</b> the middle 95% of the simulated draws over the same real errors and scores, so they come from random sampling and tie-breaking, not from new errors.</li>
-        <li><b>Percentages:</b> every displayed percentage is a displayed count ÷ its displayed denominator.</li>
-      </ul>
-    </div>
-    <div class="qa-card">
-      <h2>How it becomes live</h2>
-      <ol class="qa-flow" aria-label="Data flow, in order">
-        <li>Agent runs</li><li>Traces</li><li>Checks</li><li>Risk score</li><li>Selection (random or risk-based)</li><li>Reviewer queue</li><li>Metrics</li><li>Dashboard refresh</li>
-      </ol>
-      <p class="qa-note">Today the pages use precomputed results from synthetic runs; the same flow would feed real traces.</p>
-    </div>
-    <div class="qa-card">
-      <h2>Assumptions</h2>
-      <p class="qa-note">Every modelling choice in the generator (tools/build_dashboard_data.py). Each is marked MEASURED or ASSUMPTION; the reviewer assumption is the experiment's own and has not been tested with real reviewers.</p>
-      <div class="qa-tablewrap">
-        <table>
-          <thead><tr><th>Name</th><th class="num">Value</th><th>Unit</th><th>What it means</th></tr></thead>
-          <tbody data-draw="assumptions"></tbody>
-        </table>
-      </div>
-    </div>
+  <section class="qa-page" data-panel="register" role="tabpanel" hidden>
+    <div class="qa-card"><div class="qa-titlerow"><h2>The 31 failure modes</h2></div><div class="qa-tablewrap"><table><thead><tr data-draw="registerHead"></tr></thead><tbody data-draw="register"></tbody></table></div><p class="qa-note">Severity, likelihood and detectability come from LPL's test suite (T1, wrong tool, is our own addition). RPN = severity x likelihood x detectability; high-impact means RPN of 60 or more.</p></div>
   </section>
 
-  <footer class="qa-foot"><a href="lean/">One-page version</a></footer>
+  <section class="qa-page" data-panel="method" role="tabpanel" hidden>
+    <div class="qa-card"><h2>The experiment</h2><ul class="qa-steps">
+      <li><b>Data:</b> about 10,800 synthetic runs (750 households from the 2025 Survey of Consumer Finances, 180 trading days, 60 questions a day), each with a trace and a hidden label. 10% of runs carry an injected error (31 failure modes), set from published error rates for AI agents.</li>
+      <li><b>Splits:</b> train, validation and test by date and household. The results shown are on the test split.</li>
+      <li><b>Risk score:</b> the sum, over the checks that fire, of the test suite's severity (1 for supporting checks). Only a few distinct scores exist, so ties are broken at random.</li>
+      <li><b>Review:</b> at capacity K the reviewed set is a random K% of the runs or the highest-scoring K%. The reviewer is assumed to catch every error they see; there is no reviewer model.</li>
+      <li><b>Ranges:</b> random sampling and tie-breaking are simulated <span data-draw="draws">500</span> times with a fixed seed; ranges are the middle 90%. The errors and scores never change.</li>
+    </ul></div>
+    <div class="qa-card"><h2>Definitions</h2><dl class="qa-defs">
+      <dt>High-impact error</dt><dd>An injected error whose failure mode has RPN of 60 or more (D1, D2, C1, C2, C6, I1, I2, O1).</dd>
+      <dt>Error type</dt><dd>Reasoning, Planning or System execution: where in the agent's workflow the failure starts.</dd>
+      <dt>Stress set</dt><dd>40 runs per failure mode with that mode forced; used for per-mode recall only, never for lift or precision.</dd>
+      <dt>Snowball</dt><dd>One root cause behind many answers: a stale holdings snapshot affecting every answer in a two-hour window.</dd>
+    </dl></div>
+    <div class="qa-card"><h2>Limits</h2><ul class="qa-steps">
+      <li>We wrote both the errors and the checks, and no independent review is planned, so the results are closer to an upper bound than a neutral measurement.</li>
+      <li>Wording-dependent checks (advice, forecasts, tax, safety claims) miss hedged and implicit wording; see the Checks tab.</li>
+      <li>The synthetic data has no drift and no real reviewers; the monitor on the Quality tab is a sketch, not a calibrated production alert.</li>
+    </ul></div>
+  </section>
 </div>
 </main>
 <script src="lib/d3.min.js"></script>
-<script src="js/dash-shim.js" data-datasets="risks sim_grid sim_meta incidents daily checks sensitivity scores"></script>
-<script src="js/shared.js"></script>
+<script src="js/dash-shim.js" data-datasets="meta capture scores sensitivity checks register snowball quality"></script>
 <script src="js/app.js"></script>
-<script src="js/experiment.js"></script>
 </body>
 </html>

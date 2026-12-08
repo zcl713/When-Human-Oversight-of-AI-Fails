@@ -801,13 +801,3 @@ decimals).
   monitor, and how the result changes at 5%, 10% and 20% error prevalence.
 - The 5% and 20% runs are generated only for that figure (rate scales 0.0742 and 0.3125).
 
-## 2026-12-08: the dashboard keeps its approved design, adapted to the experiment
-- The approved layout and style stay. Its metrics follow the experiment: the reviewer catches what
-  they see (catch rate 100%, with the slider kept for what-ifs; fatigue, load and plausibility set to
-  zero), and the invented volume-based tiles (review minutes, team capacity) are gone.
-- The invented snowball and canary-quality scenarios and the human-review cases H1 to H8 are replaced
-  by what our runs contain: the four real stale-price incidents, the real daily series with a
-  label-free monitor on the flagged share, and a new Checks tab (stress-set recall, per-check
-  precision and recall, wording, false alarms, and the result at 5/10/20% error rates).
-- The 5% and 20% runs exist only for that last figure (rate scales 0.0742 and 0.3125).
-
