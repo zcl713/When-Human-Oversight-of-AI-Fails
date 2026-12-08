@@ -21,26 +21,6 @@ const colorRisk = 'var(--series-1)', colorRand = 'var(--cds-chart-muted)';
 const kIdx = (c, k) => c.ks.indexOf(k);
 const rng = (t, u = '') => `${n1(t[1])}–${n1(t[2])}${u}`;
 
-/* generic line chart: series [{name,color,dash,pts:[[x,y,lo,hi]]}] */
-function lineChart(el, series, {xl, yl, W = 560, H = 300, xmax, ymax, label}) {
-  const m = {l: 48, r: 90, t: 12, b: 38};
-  const svg = svgFor(el, W, H, label);
-  const x = d3.scaleLinear([0, xmax], [m.l, W - m.r]), y = d3.scaleLinear([0, ymax], [H - m.b, m.t]);
-  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(6));
-  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5));
-  svg.append('text').attr('x', (m.l + W - m.r) / 2).attr('y', H - 4).attr('text-anchor', 'middle').attr('font-size', 11).text(xl);
-  svg.append('text').attr('transform', `translate(12,${H / 2}) rotate(-90)`).attr('text-anchor', 'middle').attr('font-size', 11).text(yl);
-  series.forEach((s) => {
-    if (s.pts[0].length > 2) svg.append('path').attr('fill', s.color).attr('opacity', 0.15)
-      .attr('d', d3.area().x((p) => x(p[0])).y0((p) => y(p[2])).y1((p) => y(p[3]))(s.pts));
-    svg.append('path').attr('fill', 'none').attr('stroke', s.color).attr('stroke-width', 2).attr('stroke-dasharray', s.dash || null)
-      .attr('d', d3.line().x((p) => x(p[0])).y((p) => y(p[1]))(s.pts));
-    const last = s.pts[s.pts.length - 1];
-    svg.append('text').attr('x', x(last[0]) + 6).attr('y', y(last[1]) + 4).attr('font-size', 11).attr('fill', 'currentColor').text(s.name);
-  });
-  return {svg, x, y, m};
-}
-
 function barChart(el, items, {label, W = 600, max}) {
   const rh = 24, m = {l: 190, r: 70, t: 6}, H = m.t + items.length * rh + 8;
   const svg = svgFor(el, W, H, label);
@@ -57,12 +37,11 @@ function barChart(el, items, {label, W = 600, max}) {
 function capOf(split = REPORT) { return rows('capture')?.[split]; }
 function stats(c, g, k) { const i = kIdx(c, k); return {risk: c.risk[g][i], rand: c.random[g][i], inj: c.injected[g], i}; }
 
-dash.draw('kOut', (el) => { el.textContent = state.k + '%'; });
 dash.draw('draws', (el) => { const m = rows('meta'); if (m) el.textContent = m.draws; });
 dash.draw('verdict', (el) => {
   const c = capOf(); if (!c) return failed('capture') ? fail(el) : null;
-  const a = stats(c, 'all', 10), h = stats(c, 'hi', 10);
-  el.textContent = `Reviewing 10% of the ${intf(c.n)} test runs, risk-based review puts ${a.risk[0]} of the ${a.inj} errors in front of the reviewer (${share(a.risk[0], a.inj)}); random sampling puts ${n1(a.rand[0])} (${share(Math.round(a.rand[0]), a.inj)}). For high-impact errors: ${h.risk[0]} of ${h.inj} against ${n1(h.rand[0])}. The reviewer is assumed to catch what they see.`;
+  const a = stats(c, 'all', state.k), h = stats(c, 'hi', state.k);
+  el.textContent = `Reviewing ${state.k}% of the ${intf(c.n)} test runs, risk-based review puts ${a.risk[0]} of the ${a.inj} errors in front of the reviewer (${share(a.risk[0], a.inj)}); random sampling puts ${n1(a.rand[0])} (${share(Math.round(a.rand[0]), a.inj)}). For high-impact errors: ${h.risk[0]} of ${h.inj} against ${n1(h.rand[0])}. The reviewer is assumed to catch what they see.`;
 });
 dash.draw('tiles', (el) => {
   const c = capOf(); if (!c) return failed('capture') ? fail(el) : null;
@@ -73,14 +52,32 @@ dash.draw('tiles', (el) => {
     tile('Lift', a.rand[0] > 0 ? (a.risk[0] / a.rand[0]).toFixed(1) + '×' : '—', `at review capacity ${state.k}%`) +
     tile('Runs reviewed', intf(Math.round(c.n * state.k / 100)), `of ${intf(c.n)} test runs`);
 });
+/* grouped bars: for each tested review capacity, risk-based vs random (with the random 90% range) */
+function capBars(el, get, max, label, yl) {
+  const W = 560, H = 300, m = {l: 52, r: 12, t: 16, b: 52}, ks = capOf().ks;
+  const svg = svgFor(el, W, H, label);
+  const x0 = d3.scaleBand(ks.map(String), [m.l, W - m.r]).padding(0.3), x1 = d3.scaleBand(['risk', 'rand'], [0, x0.bandwidth()]).padding(0.1);
+  const y = d3.scaleLinear([0, max], [H - m.b, m.t]);
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x0).tickFormat((k) => `${k}% reviewed`));
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(pct));
+  svg.append('text').attr('transform', `translate(12,${H / 2}) rotate(-90)`).attr('text-anchor', 'middle').attr('font-size', 11).text(yl);
+  ks.forEach((k, i) => {
+    const v = get(i);
+    [['risk', v.risk, colorRisk], ['rand', v.rand, colorRand]].forEach(([key, t, col]) => {
+      const bx = x0(String(k)) + x1(key);
+      svg.append('rect').attr('x', bx).attr('width', x1.bandwidth()).attr('y', y(t[0])).attr('height', y(0) - y(t[0])).attr('fill', col);
+      if (t[2] > t[1]) svg.append('line').attr('x1', bx + x1.bandwidth() / 2).attr('x2', bx + x1.bandwidth() / 2).attr('y1', y(t[1])).attr('y2', y(t[2])).attr('stroke', 'currentColor');
+      svg.append('text').attr('x', bx + x1.bandwidth() / 2).attr('y', y(t[2]) - 4).attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', 'currentColor').text(pct(t[0]));
+    });
+  });
+  svg.append('text').attr('x', m.l + 8).attr('y', m.t - 2).attr('font-size', 11).attr('fill', colorRisk).text('■ risk-based');
+  svg.append('text').attr('x', m.l + 90).attr('y', m.t - 2).attr('font-size', 11).attr('class', 'muted').text('■ random sampling (line: 90% range)');
+}
 dash.draw('curve', (el) => {
   const c = capOf(); if (!c) return failed('capture') ? fail(el) : null;
-  const inj = c.injected[state.group], pts = (src) => c.ks.filter((k) => k <= 40).map((k, i) => [k, 100 * src[state.group][i][0] / inj, 100 * src[state.group][i][1] / inj, 100 * src[state.group][i][2] / inj]);
-  const {svg, x, y} = lineChart(el, [{name: 'Risk-based', color: colorRisk, pts: pts(c.risk)}, {name: 'Random', color: colorRand, dash: '6 4', pts: pts(c.random)}],
-    {xl: 'Review capacity K (% of runs)', yl: `% of ${GROUPS[state.group].toLowerCase()} in the reviewed set`, xmax: 40, ymax: 100, label: 'Errors in the reviewed set against review capacity'});
-  svg.append('line').attr('x1', x(state.k)).attr('x2', x(state.k)).attr('y1', y(100)).attr('y2', y(0)).attr('stroke', 'currentColor').attr('stroke-dasharray', '2 3').attr('opacity', 0.5);
-  const a = stats(c, state.group, state.k);
-  setSummary(el, `At K=${state.k}%: risk-based ${n1(a.risk[0])} of ${a.inj}, random ${n1(a.rand[0])}.`);
+  const inj = c.injected[state.group], sc = (t) => t.map((v) => v / inj);
+  capBars(el, (i) => ({risk: sc(c.risk[state.group][i]), rand: sc(c.random[state.group][i])}), 1, 'Share of errors in the reviewed set at each review capacity', `% of ${GROUPS[state.group].toLowerCase()} in the reviewed set`);
+  setSummary(el, c.ks.map((k, i) => `At ${k}%: risk-based ${n1(c.risk[state.group][i][0])} of ${inj}, random ${n1(c.random[state.group][i][0])}`).join('. ') + '.');
 });
 dash.draw('hist', (el) => {
   const s = rows('scores'); if (!s) return failed('scores') ? fail(el) : null;
@@ -102,10 +99,10 @@ dash.draw('hist', (el) => {
 });
 dash.draw('sens', (el) => {
   const s = rows('sensitivity'); if (!s) return failed('sensitivity') ? fail(el) : null;
-  const items = []; s.forEach((r) => { items.push({label: `${r.prevalence} errors, risk`, value: r['10%'].risk / r.errors, text: `${r['10%'].risk} of ${r.errors}`});
-    items.push({label: `${r.prevalence} errors, random`, value: r['10%'].random / r.errors, text: `${r['10%'].random} of ${r.errors}`, color: colorRand}); });
+  const K = state.k + '%', items = []; s.forEach((r) => { items.push({label: `${r.prevalence} errors, risk`, value: r[K].risk / r.errors, text: `${r[K].risk} of ${r.errors}`});
+    items.push({label: `${r.prevalence} errors, random`, value: r[K].random / r.errors, text: `${r[K].random} of ${r.errors}`, color: colorRand}); });
   barChart(el, items, {label: 'Share of errors in the reviewed set at 10% capacity, by error prevalence', max: 1});
-  setSummary(el, 'At 10% capacity: ' + s.map((r) => `${r.prevalence} prevalence, risk ${r['10%'].risk} of ${r.errors}, random ${r['10%'].random}`).join('; ') + '.');
+  setSummary(el, `At ${state.k}% capacity: ` + s.map((r) => `${r.prevalence} prevalence, risk ${r[K].risk} of ${r.errors}, random ${r[K].random}`).join('; ') + '.');
 });
 dash.draw('splits', (el) => {
   const cap = rows('capture'); if (!cap) return;
@@ -124,11 +121,9 @@ dash.draw('groups', (el) => {
 });
 dash.draw('severity', (el) => {
   const c = capOf(); if (!c) return failed('capture') ? fail(el) : null;
-  const pts = (src) => c.ks.filter((k) => k <= 40).map((k, i) => [k, 100 * src[i][0] / c.severity_total, 100 * src[i][1] / c.severity_total, 100 * src[i][2] / c.severity_total]);
-  lineChart(el, [{name: 'Risk-based', color: colorRisk, pts: pts(c.risk_severity)}, {name: 'Random', color: colorRand, dash: '6 4', pts: pts(c.random_severity)}],
-    {xl: 'Review capacity K (% of runs)', yl: '% of the total error severity reviewed', xmax: 40, ymax: 100, label: 'Share of total error severity in the reviewed set'});
-  const i = kIdx(c, state.k);
-  setSummary(el, `At K=${state.k}%: risk-based ${pct(c.risk_severity[i][0] / c.severity_total)} of the total severity, random ${pct(c.random_severity[i][0] / c.severity_total)}.`);
+  const sc = (t) => t.map((v) => v / c.severity_total);
+  capBars(el, (i) => ({risk: sc(c.risk_severity[i]), rand: sc(c.random_severity[i])}), 1, 'Share of total error severity in the reviewed set', '% of the total error severity reviewed');
+  setSummary(el, c.ks.map((k, i) => `At ${k}%: risk-based ${pct(c.risk_severity[i][0] / c.severity_total)} of the total severity, random ${pct(c.random_severity[i][0] / c.severity_total)}`).join('. ') + '.');
 });
 
 /* ---------- checks ---------- */
@@ -164,21 +159,21 @@ dash.draw('snow', (el) => {
   const s = rows('snowball'); if (!s) return failed('snowball') ? fail(el) : null;
   const inc = s.find((i) => i.split === REPORT) || s[0];
   const W = 560, H = 300, m = {l: 48, r: 12, t: 12, b: 40};
-  const svg = svgFor(el, W, H, 'Each affected answer: minute of the incident and chance it is reviewed at K=10%');
+  const svg = svgFor(el, W, H, 'Each affected answer: minute of the incident and chance it is reviewed at K=' + state.k + '%');
   const x = d3.scaleLinear([0, Math.max(...inc.points.map((p) => p.t)) + 10], [m.l, W - m.r]), y = d3.scaleLinear([0, 1], [H - m.b, m.t]);
   svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(6));
   svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(pct));
   svg.append('text').attr('x', W / 2).attr('y', H - 6).attr('text-anchor', 'middle').attr('font-size', 11).text(`Minutes since the first affected answer (${inc.incident}, ${inc.answers} answers, ${inc.households} households)`);
   svg.append('text').attr('transform', `translate(12,${H / 2}) rotate(-90)`).attr('text-anchor', 'middle').attr('font-size', 11).text('Chance the answer is reviewed');
   [['p_risk', colorRisk, 'risk-based'], ['p_random', colorRand, 'random']].forEach(([f, col], j) => {
-    inc.points.forEach((p) => svg.append('circle').attr('cx', x(p.t)).attr('cy', y(p[f])).attr('r', 5).attr('fill', col).attr('opacity', 0.8));
+    inc.points.forEach((p) => svg.append('circle').attr('cx', x(p.t)).attr('cy', y(p[f][state.k])).attr('r', 5).attr('fill', col).attr('opacity', 0.8));
     svg.append('text').attr('x', m.l + 8 + j * 110).attr('y', m.t + 12).attr('font-size', 11).attr('fill', col).text('● ' + ['risk-based', 'random'][j]);
   });
   setSummary(el, `Incident ${inc.incident}: every one of ${inc.answers} affected answers is flagged by a check (${inc.flagged}), so risk-based review reaches the incident quickly.`);
 });
 dash.draw('snowTable', (el) => {
   const s = rows('snowball'); if (!s) return;
-  const list = []; s.forEach((i) => ['5', '10', '20'].forEach((k) => ['risk', 'random'].forEach((m) => list.push({i, k, m, o: i.outcomes[k][m]}))));
+  const list = []; s.forEach((i) => Object.keys(i.outcomes).forEach((k) => ['risk', 'random'].forEach((m) => list.push({i, k, m, o: i.outcomes[k][m]}))));
   fillRows(el, list, [[(r) => r.i.incident, ''], [(r) => r.i.split, ''], [(r) => r.i.answers, 'num'], [(r) => r.i.households, 'num'], [(r) => r.k + '%', ''],
     [(r) => (r.m === 'risk' ? 'Risk-based' : 'Random'), ''], [(r) => n1(r.o.reviewed), 'num'], [(r) => pct(r.o.found_share), 'num'],
     [(r) => (r.o.first_min == null ? '—' : r.o.first_min), 'num'], [(r) => n1(r.o.reached_before_first), 'num'], [(r) => pct(r.o.root_cause_share), 'num']]);
@@ -237,8 +232,8 @@ function openTab(name, link) {
   if (link) dash.setLink(name); else dash.refresh();
 }
 document.querySelectorAll('.qa-tab').forEach((t) => t.addEventListener('click', () => openTab(t.dataset.tab, true)));
-document.querySelectorAll('input[data-k]').forEach((s) => s.addEventListener('input', () => {
-  state.k = +s.value; document.querySelectorAll('input[data-k]').forEach((o) => { o.value = s.value; }); dash.refresh(); }));
+document.querySelectorAll('select[data-k]').forEach((s) => s.addEventListener('change', () => {
+  state.k = +s.value; document.querySelectorAll('select[data-k]').forEach((o) => { o.value = s.value; }); dash.refresh(); }));
 document.querySelectorAll('select[data-group]').forEach((s) => s.addEventListener('change', () => { state.group = s.value; dash.refresh(); }));
 if (location.hash.slice(1)) openTab(location.hash.slice(1), false);
 window.addEventListener('hashchange', () => openTab(location.hash.slice(1), false));

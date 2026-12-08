@@ -27,23 +27,22 @@
 
   <section class="qa-page" data-panel="summary" role="tabpanel">
     <p class="qa-verdict" data-draw="verdict"></p>
-    <div class="qa-sliders"><label class="qa-slider">Review capacity K <output data-draw="kOut">10%</output>
-      <input type="range" min="1" max="30" value="10" data-k></label>
+    <div class="qa-sliders"><label class="qa-slider">Review capacity K <select data-k aria-label="Review capacity"><option value="5">5%</option><option value="10" selected>10%</option></select></label>
       <label class="qa-slider">Errors shown <select data-group><option value="all">All errors</option><option value="hi">High-impact errors</option></select></label></div>
     <div class="qa-kpis" data-draw="tiles"></div>
     <div class="qa-grid">
-      <div class="qa-card"><div class="qa-titlerow"><h2>Errors in the reviewed set vs capacity</h2></div><div class="qa-chart" data-draw="curve"></div><p class="qa-chart-summary"></p></div>
+      <div class="qa-card"><div class="qa-titlerow"><h2>Errors in the reviewed set at each review capacity</h2></div><div class="qa-chart" data-draw="curve"></div><p class="qa-chart-summary"></p></div>
       <div class="qa-card"><div class="qa-titlerow"><h2>Risk score: errors vs clean runs</h2></div><div class="qa-chart" data-draw="hist"></div><p class="qa-chart-summary"></p></div>
     </div>
     <div class="qa-grid">
-      <div class="qa-card"><div class="qa-titlerow"><h2>Prevalence of errors</h2></div><div class="qa-chart" data-draw="sens"></div><p class="qa-chart-summary"></p></div>
+      <div class="qa-card"><div class="qa-titlerow"><h2>If more or fewer runs carry an error (5%, 10%, 20%)</h2></div><div class="qa-chart" data-draw="sens"></div><p class="qa-chart-summary"></p></div>
       <div class="qa-card"><div class="qa-titlerow"><h2>The same on every split</h2></div><div class="qa-tablewrap"><table><thead><tr><th>Split</th><th class="num">Runs</th><th class="num">Errors</th><th class="num">Risk-based</th><th class="num">Random</th></tr></thead><tbody data-draw="splits"></tbody></table></div></div>
     </div>
   </section>
 
   <section class="qa-page" data-panel="strategies" role="tabpanel" hidden>
     <p class="qa-lede">At review capacity K a reviewer sees K% of the runs. Random sampling picks them at random; risk-based review takes the highest risk scores first (ties at random). The reviewer is assumed to catch every error they see, so the comparison is which errors land in the reviewed set.</p>
-    <div class="qa-sliders"><label class="qa-slider">Review capacity K <output data-draw="kOut">10%</output><input type="range" min="1" max="30" value="10" data-k></label></div>
+    <div class="qa-sliders"><label class="qa-slider">Review capacity K <select data-k aria-label="Review capacity"><option value="5">5%</option><option value="10" selected>10%</option></select></label></div>
     <div class="qa-card"><div class="qa-titlerow"><h2>Errors in the reviewed set, by group</h2></div>
       <div class="qa-tablewrap"><table><thead><tr><th>Group</th><th class="num">Errors</th><th class="num">Risk-based</th><th class="num">Random (95% range)</th><th class="num">Share, risk</th></tr></thead><tbody data-draw="groups"></tbody></table></div></div>
     <div class="qa-card"><div class="qa-titlerow"><h2>Severity captured</h2></div><div class="qa-chart" data-draw="severity"></div><p class="qa-chart-summary"></p></div>
@@ -58,7 +57,7 @@
 
   <section class="qa-page" data-panel="snowball" role="tabpanel" hidden>
     <p class="qa-lede">A stale holdings snapshot is one root cause behind many wrong answers. Our runs contain four such incidents, each lasting about two hours. Review here is daily: K is a share of that day's runs, and the root cause counts as found when three affected answers have been reviewed.</p>
-    <div class="qa-card"><div class="qa-titlerow"><h2>Affected answers through the incident (K = 10%)</h2></div><div class="qa-chart" data-draw="snow"></div><p class="qa-chart-summary"></p></div>
+    <div class="qa-card"><div class="qa-titlerow"><h2>Affected answers through the incident, and the chance each is reviewed</h2></div><div class="qa-chart" data-draw="snow"></div><p class="qa-chart-summary"></p></div>
     <div class="qa-card"><div class="qa-tablewrap"><table><thead><tr><th>Incident</th><th>Split</th><th class="num">Answers</th><th class="num">Households</th><th>K</th><th>Strategy</th><th class="num">Reviewed</th><th class="num">Found</th><th class="num">Minutes to first</th><th class="num">Reached before</th><th class="num">Root cause</th></tr></thead><tbody data-draw="snowTable"></tbody></table></div></div>
   </section>
 
@@ -74,7 +73,7 @@
 
   <section class="qa-page" data-panel="method" role="tabpanel" hidden>
     <div class="qa-card"><h2>The experiment</h2><ul class="qa-steps">
-      <li><b>Data:</b> about 10,800 synthetic runs (750 households from the 2025 Survey of Consumer Finances, 180 trading days, 60 questions a day), each with a trace and a hidden label. 10% of runs carry an injected error (31 failure modes), set from published error rates for AI agents.</li>
+      <li><b>Data:</b> about 10,800 synthetic runs (750 households from the 2025 Survey of Consumer Finances, 180 trading days, 60 questions a day), each with a trace and a hidden label. 10% of runs carry an injected error (31 failure modes): the base case, chosen from the team's review of published error rates for AI agents. 5% and 20% are sensitivity checks.</li>
       <li><b>Splits:</b> train, validation and test by date and household. The results shown are on the test split.</li>
       <li><b>Risk score:</b> the sum, over the checks that fire, of the test suite's severity (1 for supporting checks). Only a few distinct scores exist, so ties are broken at random.</li>
       <li><b>Review:</b> at capacity K the reviewed set is a random K% of the runs or the highest-scoring K%. The reviewer is assumed to catch every error they see; there is no reviewer model.</li>
@@ -87,7 +86,7 @@
       <dt>Snowball</dt><dd>One root cause behind many answers: a stale holdings snapshot affecting every answer in a two-hour window.</dd>
     </dl></div>
     <div class="qa-card"><h2>Limits</h2><ul class="qa-steps">
-      <li>We wrote both the errors and the checks, and no independent review is planned, so the results are closer to an upper bound than a neutral measurement.</li>
+      <li>We wrote both the errors and the checks, so the results are closer to an upper bound than a neutral measurement.</li>
       <li>Wording-dependent checks (advice, forecasts, tax, safety claims) miss hedged and implicit wording; see the Checks tab.</li>
       <li>The synthetic data has no drift and no real reviewers; the monitor on the Quality tab is a sketch, not a calibrated production alert.</li>
     </ul></div>

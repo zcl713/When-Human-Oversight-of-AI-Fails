@@ -37,8 +37,8 @@ def test_capture_reconciles_with_the_runs() -> None:
                 assert all(
                     0 <= lo <= hi <= c["injected"][g] and lo - 1 <= mean <= hi + 1
                     for mean, lo, hi in pts)  # fmt: skip
-        full = c["ks"].index(100)
-        assert c["risk"]["all"][full][0] == c["errors"]  # reviewing everything catches all
+        assert c["ks"] == meta["capacities"] == [5, 10]  # only the capacities we evaluate
+        assert all(r[0] > m[0] for r, m in zip(c["risk"]["all"], c["random"]["all"], strict=True))
 
 
 def test_snowball_and_quality_come_from_the_runs() -> None:

@@ -33,7 +33,8 @@ EVALS = {
 }
 CATALOGUE = REPO / "data/reference/test_catalogue.csv"
 SPLITS = ("train", "val", "test")
-KS = list(range(1, 31)) + [40, 50, 75, 100]  # review capacity, % of the runs
+CAPACITIES = [5, 10]  # the review capacities we evaluate (config: review_capacity_k), % of the runs
+KS = CAPACITIES
 HIGH_IMPACT_RPN = 60
 ERROR_TYPES = ["Reasoning", "Planning", "System execution"]
 FAMILIES = {
@@ -312,7 +313,7 @@ def snowball(dfs: dict[str, pd.DataFrame], rng: np.random.Generator) -> list[dic
             "points": [],
             "outcomes": {},
         }
-        for k in (5, 10, 20):
+        for k in CAPACITIES:
             kk = max(1, round(n * k / 100))
             stats = {
                 m: {"rev": [], "first": [], "third": [], "reached": []} for m in ("random", "risk")
@@ -341,16 +342,20 @@ def snowball(dfs: dict[str, pd.DataFrame], rng: np.random.Generator) -> list[dic
                 }
                 for m, v in stats.items()
             }
-            if k == 10:
-                for i in np.nonzero(aff.to_numpy())[0]:
+            for n_pt, i in enumerate(np.nonzero(aff.to_numpy())[0]):
+                if k == CAPACITIES[0]:
                     res["points"].append(
                         {
                             "t": round(float(minutes[i]), 0),
                             "score": float(day.score[i]),
-                            "p_risk": round(float(hit["risk"][i] / N_DRAWS), 3),
-                            "p_random": round(float(hit["random"][i] / N_DRAWS), 3),
+                            "p_risk": {},
+                            "p_random": {},
                         }
                     )
+                res["points"][n_pt]["p_risk"][str(k)] = round(float(hit["risk"][i] / N_DRAWS), 3)
+                res["points"][n_pt]["p_random"][str(k)] = round(
+                    float(hit["random"][i] / N_DRAWS), 3
+                )
         out.append(res)
     return out
 
@@ -431,7 +436,7 @@ def main(out: Path) -> None:
         "lopa": LOPA,
         "draws": N_DRAWS,
         "default_k": 10,
-        "capacities": [5, 10],
+        "capacities": CAPACITIES,
         "report_split": "test",
         "distinct_scores": int(dfs["test"].score.nunique()),
         "stress_runs_per_mode": 40,
