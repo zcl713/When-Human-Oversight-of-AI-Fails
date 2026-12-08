@@ -20,7 +20,6 @@
     <button class="qa-tab" role="tab" data-tab="summary" aria-selected="true">Summary</button>
     <button class="qa-tab" role="tab" data-tab="strategies" aria-selected="false">Strategy comparison</button>
     <button class="qa-tab" role="tab" data-tab="snowball" aria-selected="false">Snowball</button>
-    <button class="qa-tab" role="tab" data-tab="reviewers" aria-selected="false">Reviewer reliability</button>
     <button class="qa-tab" role="tab" data-tab="quality" aria-selected="false">Quality over time</button>
     <button class="qa-tab" role="tab" data-tab="register" aria-selected="false">Failure-mode register</button>
     <button class="qa-tab" role="tab" data-tab="method" aria-selected="false">Method &amp; definitions</button>
@@ -101,24 +100,6 @@
         <table>
           <thead><tr><th>Strategy</th><th class="num">Affected answers</th><th class="num">Reviewed</th><th class="num">Caught</th><th class="num">Blocked at source</th><th class="num">Reached clients</th><th class="num">First action (median)</th><th>Response</th></tr></thead>
           <tbody data-draw="snowTable"></tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ REVIEWER RELIABILITY ============ -->
-  <section class="qa-page" id="reviewers" data-panel="reviewers" role="tabpanel" hidden>
-    <p class="qa-lede">Simulated figures: how often reviewers catch planted errors under different conditions; human review is the control layer.</p>
-    <div class="qa-card">
-      <div class="qa-titlerow"><h2>Reviewer catch rate by condition</h2><details class="qa-info"><summary aria-label="How to read this: Reviewer catch rate by condition" title="How to read this">i</summary><div class="qa-info-pop"><p>Human review is not an error type. It is the control layer: the step that is supposed to catch what the agent got wrong. Each condition is linked to a control-layer test case in the register (H1 to H5 and H7).</p><p>Dots are the share of planted errors caught; lines are 95% Wilson intervals. The dashed line is the baseline. Simulated from the same reviewer model the strategy comparison uses.</p><p>A real study would need intervals that account for each reviewer seeing several items (clustered by reviewer), not a plain Wilson interval.</p></div></details></div>
-      <div class="qa-chart dash-skeleton" data-draw="reviewers"></div>
-      <p class="qa-chart-summary"></p>
-    </div>
-    <div class="qa-card">
-      <div class="qa-tablewrap">
-        <table>
-          <thead><tr><th>Condition</th><th>Linked test</th><th class="num">Simulated reviewers</th><th class="num">Caught / shown</th><th class="num">Catch rate</th><th class="num">95% Wilson interval</th></tr></thead>
-          <tbody data-draw="reviewerTable"></tbody>
         </table>
       </div>
     </div>
@@ -262,7 +243,7 @@
       <ul class="qa-steps">
         <li><b>From the red-team test suite:</b> severity, likelihood and detectability scores.</li>
         <li><b>Measured on our generated runs (test split):</b> which runs carry an error and which failure modes, every run's risk score (the weighted sum of the checks that fire), and each failure mode's detection result (the stress set).</li>
-        <li><b>Assumed, simulated:</b> the reviewers (catch rate, fatigue, load, plausibility) and the random draws of random sampling and of tie-breaking among equal risk scores. The stale-price snowball, the quality series and the reviewer experiment are illustrative scenarios.</li>
+        <li><b>Assumed, simulated:</b> the reviewers (catch rate, fatigue, load, plausibility) and the random draws of random sampling and of tie-breaking among equal risk scores. The stale-price snowball and the quality series are illustrative scenarios.</li>
       </ul>
     </div>
     <div class="qa-card">
@@ -327,7 +308,7 @@
 </div>
 </main>
 <script src="lib/d3.min.js"></script>
-<script src="js/dash-shim.js" data-datasets="risks sim_grid sim_meta snowball quality oversight"></script>
+<script src="js/dash-shim.js" data-datasets="risks sim_grid sim_meta snowball quality"></script>
 <script src="js/shared.js"></script>
 <script src="js/app.js"></script>
 </body>

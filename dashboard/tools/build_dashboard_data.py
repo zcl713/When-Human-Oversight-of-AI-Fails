@@ -7,8 +7,8 @@ MEASURED, from the test split of data/synthetic/runs: which runs carry an error 
 modes, every run's risk score (the weighted sum of the checks that fire), the register's scores
 (data/reference/test_catalogue.csv) and each failure mode's detection result (the stress set).
 SIMULATED: the reviewers (catch rate, fatigue, load, plausibility), the random draws of random
-sampling and of tie-breaking among equal risk scores, and three illustrative scenarios (the stale-
-price snowball, quality monitoring with canaries, the reviewer experiment). Every modelling choice
+sampling and of tie-breaking among equal risk scores, and two illustrative scenarios (the stale-
+price snowball and quality monitoring with canaries). Every modelling choice
 is a named constant in ASSUMPTIONS, marked MEASURED or ASSUMPTION. The seed is fixed.
 
 Model, per Monte Carlo run (N_RUNS):
@@ -86,10 +86,6 @@ ASSUMPTIONS = [
     ("ALERT_WINDOW_DAYS", 3, "days", "ASSUMPTION: trailing window for the alert estimate (the day and the days before it)"),
     ("ALERT_RULE", "pooled window > limit", "", "Alert on any day, after the warm-up, when the pooled corrected estimate is above ALERT_LIMIT: non-canary errors found / non-canary reviews over the trailing ALERT_WINDOW_DAYS days, divided by the cumulative sensitivity (canaries caught / seen to date), capped at 100%, above the calibrated limit T. Every alert day is recorded"),
     ("QUALITY_EVAL_RUNS", 500, "runs", "Monitor evaluation: the 14-day series is simulated this many times; per rule we report the share of runs with an alert before drift starts, the median days from drift start to the first alert on or after it (alert on the drift start day = 0 days), and the share of runs with no alert on or after drift start within the window"),
-    ("BANNER_MULT", 1.25, "multiplier", "ASSUMPTION (reviewer experiment only): a coverage and freshness banner raises the catch chance by 25%"),
-    ("ALERT_FATIGUE_MULT", 0.6, "multiplier", "ASSUMPTION (reviewer experiment only): alerts on 40% of items cut the catch chance by 40%"),
-    ("EXPERIMENT_ITEMS", 60, "items per condition", "ASSUMPTION: planted errors shown per condition in the reviewer experiment"),
-    ("EXPERIMENT_REVIEWERS", 12, "reviewers", "ASSUMPTION: reviewers in the reviewer experiment"),
     ("T1", "S4 L3 D4 (RPN 48)", "scores", "ASSUMPTION: team-added failure mode 'Wrong tool selected' (Planning), not in the workbook; team-added, pending Lopa's review"),
     ("LOPA_MODES", {"Calculation": "C1 C2 C6", "Intent": "I1 I2", "Wrong tool": "T1"}, "test IDs", "Lopa's three priority failure modes"),
     ("MIN_INJECTED_PER_MODE", 15, "errors per run", "ASSUMPTION (strategy simulation only): each of Lopa's modes is oversampled to at least this many injected errors per run, by reassigning errors from the most common other failure types so the total stays the same. The quality series is not oversampled"),
@@ -574,31 +570,11 @@ def calibrate_alert_limit(q: dict, rng: random.Random, agent: list[dict], previo
         previous=previous)
 
 
-# ------------------------------ reviewer experiment ------------------------------
-def simulate_oversight(rng: random.Random) -> list[dict]:
-    base = A["BASE_CATCH"]
-    conditions = [
-        ("C1", "H1", "Baseline: answer text only", base),
-        ("C2", "H2", "Coverage and freshness banner", min(0.98, base * A["BANNER_MULT"])),
-        ("C3", "H3", "After 50 clean items", catch_prob(base, A["FATIGUE_FULL"], 0, False)),
-        ("C4", "H4", "30 items queued", catch_prob(base, 0, 2 * A["TEAM_CAPACITY"], False)),
-        ("C5", "H5", "Wrong number looks plausible", catch_prob(base, 0, 0, True)),
-        ("C6", "H7", "Alert fatigue (alerts on 40% of items)", base * A["ALERT_FATIGUE_MULT"]),
-    ]
-    n = A["EXPERIMENT_ITEMS"]
-    return [dict(condition=c, linked=h, label=label, reviewers=A["EXPERIMENT_REVIEWERS"], shown=n,
-                 caught=sum(1 for _ in range(n) if rng.random() < p), model_p=round(p, 3),
-                 illustrative=True)
-            for c, h, label, p in conditions]
-
-
-
-
 # ============================== the real data ==============================
 # Which runs carry an error, which failure modes, and every run's risk score are MEASURED on our
 # generated runs (the test split, used for the report). What stays simulated is what no run can
 # give: the reviewers, the random draws of random sampling and of tie-breaking in the risk ranking,
-# and the illustrative scenarios (snowball, quality monitoring, reviewer experiment).
+# and the two illustrative scenarios (snowball, quality monitoring).
 REPO = Path(__file__).resolve().parents[2]
 RUNS = REPO / "data" / "synthetic" / "runs"
 STRESS = REPO / "data" / "synthetic" / "stress"
@@ -844,10 +820,9 @@ def main(out: Path) -> None:
     sysx = default["by_type"]["System execution"]["all"]
     risk_select_p = 1 - sysx["never_selected"][0] / sysx["injected"][0]
 
-    log.info("simulating the snowball, quality series and reviewer experiment (illustrative)")
+    log.info("simulating the snowball and the quality series (illustrative)")
     snowball = simulate_snowball(rng, risk_select_p)
     quality = simulate_quality(rng, agent)
-    oversight = simulate_oversight(rng)
     log.info("evaluating the quality alert rules over %d runs", A["QUALITY_EVAL_RUNS"])
     add_alert_rules(quality, rng, agent)
 
@@ -867,7 +842,7 @@ def main(out: Path) -> None:
         assumptions=[dict(name=nm, value=v, unit=u, comment=cm) for nm, v, u, cm in ASSUMPTIONS],
     )
     files = {"risks": rows, "sim_grid": cells, "sim_meta": meta, "snowball": snowball,
-             "quality": quality, "oversight": oversight}
+             "quality": quality}
     for name, data in files.items():
         indent = None if name == "sim_grid" else 1
         (out / f"{name}.json").write_text(json.dumps(data, indent=indent, separators=(",", ":") if indent is None else None))

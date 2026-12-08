@@ -6,15 +6,15 @@ random sampling with risk-based review for catching high-impact errors from an A
 carry an error and which failure modes, every run's risk score (the weighted sum of the checks that
 fire), the register's scores and each failure mode's detection result (the stress set). Assumed and
 simulated: the reviewers (catch rate, fatigue, load, plausibility), the random draws of random
-sampling and of tie-breaking among equal risk scores, and three illustrative scenarios (the stale-price
-snowball, quality monitoring with canaries, the reviewer experiment). No reviewer data exists.
+sampling and of tie-breaking among equal risk scores, and two illustrative scenarios (the stale-price
+snowball and quality monitoring with canaries). No reviewer data exists.
 
 Two drafts share the same data, code and styles:
 
 | Draft | URL | What it is |
 |---|---|---|
 | A, lean | `lean/` | One page: verdict, four headline tiles, budget curve, misses by error type, snowball, quality over time |
-| B, full | `/` (root) | Seven tabs. The first, Summary, shows the same blocks as Draft A; the rest go deeper |
+| B, full | `/` (root) | Six tabs. The first, Summary, shows the same blocks as Draft A; the rest go deeper |
 
 Old links keep working: `#register` opens the Failure-mode register tab, `#strategies` the Strategy comparison.
 
@@ -33,7 +33,7 @@ Old links keep working: `#register` opens the Failure-mode register tab, `#strat
 | `lean/index.html` | Draft A: the one-page summary |
 | `styles.css` | Theme colors (light and dark) and layout, shared by both drafts |
 | `js/shared.js` | Shared by both drafts: formatting, Wilson intervals, sliders, verdict sentence, the Summary blocks |
-| `js/app.js` | Draft B only: register, strategy detail, snowball graph, reviewer reliability, method tab, tabs |
+| `js/app.js` | Draft B only: register, strategy detail, snowball graph, method tab, tabs |
 | `js/dash-shim.js` | Loads `data/*.json` (listed in its script tag) and redraws on data, tab, slider or width change |
 | `data/*.json` | The data behind every number and chart, written by the generator |
 | `lib/d3.min.js` | d3 v7.9.0, included so the site works offline |
@@ -74,7 +74,6 @@ reviewer's load and fatigue. Every assumption is a named constant at the top of 
 | `sim_meta.json` | Definitions, defaults, team capacity, Lopa's modes, share caught at team capacity (`at_capacity`), the best achievable share (`ceiling`) per catch rate, and the assumptions list |
 | `snowball.json` | Stale-price case: outcome per strategy, time series, dependency graph |
 | `quality.json` | 14 days of the random review slice (one fixed-seed run): raw rate, canaries caught / seen to date, reviewer sensitivity, the daily and 3-day pooled corrected estimates with 95% intervals, true rate, alert days under the current and old rule, and the 500-run evaluation of both rules |
-| `oversight.json` | Reviewer catch rate by condition (illustrative) |
 
 Counts are whole-number means over the runs, with the middle 95% of runs as the range; by-type
 counts are apportioned so they add up to the totals. Proportions measured from a sample use Wilson

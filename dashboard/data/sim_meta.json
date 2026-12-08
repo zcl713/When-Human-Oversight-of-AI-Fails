@@ -409,30 +409,6 @@
    "comment": "Monitor evaluation: the 14-day series is simulated this many times; per rule we report the share of runs with an alert before drift starts, the median days from drift start to the first alert on or after it (alert on the drift start day = 0 days), and the share of runs with no alert on or after drift start within the window"
   },
   {
-   "name": "BANNER_MULT",
-   "value": 1.25,
-   "unit": "multiplier",
-   "comment": "ASSUMPTION (reviewer experiment only): a coverage and freshness banner raises the catch chance by 25%"
-  },
-  {
-   "name": "ALERT_FATIGUE_MULT",
-   "value": 0.6,
-   "unit": "multiplier",
-   "comment": "ASSUMPTION (reviewer experiment only): alerts on 40% of items cut the catch chance by 40%"
-  },
-  {
-   "name": "EXPERIMENT_ITEMS",
-   "value": 60,
-   "unit": "items per condition",
-   "comment": "ASSUMPTION: planted errors shown per condition in the reviewer experiment"
-  },
-  {
-   "name": "EXPERIMENT_REVIEWERS",
-   "value": 12,
-   "unit": "reviewers",
-   "comment": "ASSUMPTION: reviewers in the reviewer experiment"
-  },
-  {
    "name": "LOPA_MODES",
    "value": {
     "Calculation": "C1 C2 C6",

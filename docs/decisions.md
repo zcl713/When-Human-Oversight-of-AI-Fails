@@ -770,11 +770,12 @@ decimals).
   Pass, Partial or Fail by whether any check flags at least 90%, 50% or less of the 40 forced errors
   in the stress set (test split). 27 Pass, 4 Partial, 0 Fail.
 - **Assumed, simulated.** The reviewers (base catch rate, fatigue, load, plausibility), the random
-  draws of random sampling and of tie-breaking, and three illustrative scenarios (the stale-price
-  snowball, quality monitoring with canaries, the reviewer experiment), which keep their sample
+  draws of random sampling and of tie-breaking, and two illustrative scenarios (the stale-price
+  snowball and quality monitoring with canaries), which keep their sample
   assumptions; the snowball takes the real share of system-execution errors the risk ranking
   selects, and the quality series the real error rate and mix. No reviewer data exists, so the
-  human-oversight cases H1 to H8 and the reviewer tab stay illustrative and are labelled so.
+  human-oversight cases H1 to H8 stay illustrative and are labelled so. The reviewer-reliability tab
+  and its experiment were removed (2026-12-07): they had no data.
 - **Our runs stand in for LPL volume.** The load and fatigue model is defined at 400 answers a day
   and 50 reviews a day of team capacity, so the 2,160 test runs are treated as 5.4 days of that
   volume. This sets reviewer load and review hours only; budgets are shares of the runs.
