@@ -801,3 +801,24 @@ decimals).
   monitor, and how the result changes at 5%, 10% and 20% error prevalence.
 - The 5% and 20% runs are generated only for that figure (rate scales 0.0742 and 0.3125).
 
+
+## 2026-12-08: review capacities on the dashboard, a check-table fix, and explanations
+- **K is 5% and 10% only** (config `review_capacity_k`), since `b14fa72`. This corrects the entry
+  above, which says "K from 1 to 30%": the slider was replaced by a drop-down of the two tested
+  capacities. The options now come from `meta.capacities`.
+- **The per-check table showed 0 fires for every check.** The generator built the flags from Series
+  that kept the frame's 0..n-1 index and passed `index=` run ids, so pandas aligned them to NaN.
+  `flag_frame` builds them from arrays; the table now matches `eval.evaluate` (e.g. D2 precision
+  0.63, recall 0.92). No other number changed: the regenerated `capture`, `scores`, `sensitivity`,
+  `register`, `snowball` and `quality` files are byte-identical to the previous ones, and so were
+  all eight files before the fix (generation is deterministic, simulated yields, no `--fred-dir`).
+- **Explanations for people new to the project.** A "What this dashboard shows" box on Summary, a
+  "How we built it" tab (pipeline diagram and a section per stage), each check's definition (its
+  docstring) merged with its diagnostics, a glossary and caveats from `open_questions.md`. The
+  generator now exports the counts the text uses (`meta.pipeline`: world size, modes, checks,
+  rate scales, stress runs, effective-error metrics) so no number is typed into the page.
+- **Labels corrected.** The random range is the middle 90% (one header said 95%); three captions now
+  follow the data and the K selector.
+- **Not done.** Recall by error magnitude: no current code computes it (the 2026-12-04 bucket table
+  was a one-off on an older pipeline), so it is not on the dashboard. Why Lopa's priority modes
+  (C1, C2, C6, I1, I2, T1) are those is not recorded anywhere; the glossary says so.

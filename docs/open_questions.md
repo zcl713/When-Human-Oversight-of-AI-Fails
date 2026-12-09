@@ -8,7 +8,7 @@ Resolved items move to `decisions.md`.
   1,160 families qualify, so at most 1,160.
 
 ## Blocks checks and evaluation
-- **Which checks to build and how risk is computed**: v1 is in place (30 rule-based checks,
+- **Which checks to build and how risk is computed**: v1 is in place (38 rule-based checks: 31 primary, 7 supporting;
   weighted sum, weights = the client test suite's severities, kept). Open: an independent intent
   classifier instead of the rule for I1/I5, and whether checks may read more external data than
   the CRM directory.

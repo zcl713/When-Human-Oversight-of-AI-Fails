@@ -1,6 +1,6 @@
 # Roadmap: what is done and what is left
 
-Last updated 2026-12-07. Decisions behind the finished work are in `decisions.md`; unresolved
+Last updated 2026-12-08. Decisions behind the finished work are in `decisions.md`; unresolved
 questions are in `open_questions.md`.
 
 ## Status
@@ -21,7 +21,7 @@ questions are in `open_questions.md`.
 | Checks, risk score, evaluation at capacity K | `src/advisor_qa/checks/` (one `rules_*.py` per family; `disclosure.py`, `claims.py`), `scoring/`, `eval/` | **Done** (38 checks, weighted sum with the test suite's severities; disclosure, claim and feed-to-CRM reconciliation checks that work on any wording) |
 | Base case and calibration | `pipeline/calibrate.py`, `config/default.yaml` (`injection:`) | **Done** (10% of runs carry an error; `rate_scale` found by bisection) |
 | Stress set for per-mode recall | `pipeline/stress.py`, `eval/stress_report.py` | **Done** (40 forced runs per mode and split) |
-| Dashboard | `dashboard/` | **Done** (real errors, risk scores and detection results; reviewers assumed; `tools/build_dashboard_data.py`) |
+| Dashboard | `dashboard/` | **Done** (everything from our runs: review at K = 5% and 10%, assuming the reviewer catches what they see, with no reviewer model; per-check definitions and results, the pipeline, glossary and caveats; `tools/build_dashboard_data.py`) |
 
 ## The work in brief
 - **Data.** 750 households from the 2025 Survey of Consumer Finances, synthetic prices for 180
