@@ -822,3 +822,17 @@ decimals).
 - **Not done.** Recall by error magnitude: no current code computes it (the 2026-12-04 bucket table
   was a one-off on an older pipeline), so it is not on the dashboard. Why Lopa's priority modes
   (C1, C2, C6, I1, I2, T1) are those is not recorded anywhere; the glossary says so.
+
+
+## 2026-12-09: dashboard redesign (sidebar layout)
+- Tabs became a left sidebar (Overview, Results, Reference groups) with the review-capacity
+  selector under it. Light theme with one accent (blue: risk-based review and the figures that
+  matter), grey for everything else, orange only for warnings, incidents and weak results.
+- Every card now has a heading and a short description of what it shows and how to read it; the
+  Summary opens with an about block and ends with a "Reading the numbers" card (what a test run,
+  an error and a random-sampling figure with decimals mean). "Caveats" is now "Limitations", and
+  the unsupported claim that no independent review is planned was dropped again.
+- Charts are drawn at their real pixel width with HTML legends (the old viewBox scaling shrank text
+  and clipped legends). The risk-score histogram uses a linear axis with cut-off bars labelled by
+  count instead of the symlog axis. The stress chart colours only the modes below 90% recall.
+- No data or builder change: the data files are unchanged.

@@ -2,7 +2,9 @@
 
 A static site (no build step) that shows what our experiment found: random sampling against
 risk-based review of an AI advisor assistant, measured on our synthetic runs. It also explains the
-experiment for someone new to it (Summary box, "How we built it" tab, glossary and caveats).
+experiment for someone new to it (an about block on Summary, a "How we built it" section, glossary and limitations).
+The layout is a left sidebar of sections with the review-capacity selector under it; charts are drawn
+at their real pixel width so text stays one size at any window width.
 
     python -m http.server --directory dashboard      # then open http://localhost:8000
 
@@ -18,11 +20,11 @@ times with a fixed seed. Results are on the test split; train and validation are
 No count is typed into the page: the text reads them from `data/meta.json` (`pipeline` block) and
 the other data files, and the K selector's options come from `meta.capacities`.
 
-## Tabs
+## Sections (sidebar)
 
-| Tab | Shows |
+| Section | Shows |
 |---|---|
-| Summary | Verdict; errors in the reviewed set at K = 5% and 10%; risk-score separation; results by error prevalence (5/10/20%); all three splits; the effective-error result; "What this dashboard shows" at the bottom |
+| Summary | Verdict; errors in the reviewed set at K = 5% and 10%; risk-score separation; results by error prevalence (5/10/20%); all three splits; the effective-error result; an about block at the top and a "Reading the numbers" card at the bottom |
 | Strategy comparison | Per group (error type, family, high-impact, client priority modes) at the chosen K, and severity captured |
 | Checks | Per-mode recall on the stress set, recall by wording, and one table of every check: its definition (docstring), mode, role, weight, fires, precision and recall; false alarms on clean runs |
 | Snowball | The four stale-snapshot incidents in our runs: who gets reviewed, how fast, how many answers go out first |
