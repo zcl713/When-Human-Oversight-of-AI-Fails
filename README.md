@@ -83,7 +83,7 @@ and `uv.lock`.
 | `data/` | Reference tables (committed) and generated data (gitignored); see `data/README.md` |
 | `tests/` | Unit and integration tests; `tests/fixtures/` holds the client household fixture |
 | `docs/` | `roadmap.md` (status, split of work), `decisions.md`, `open_questions.md` |
-| `dashboard/` | Earlier prototype dashboard on placeholder data. Untouched until we have findings. |
+| `dashboard/` | Static dashboard of the results (random vs risk-based review at K, checks, incidents, how the data was built); data from `dashboard/tools/build_dashboard_data.py`, see `dashboard/README.md` |
 
 Hidden labels are evaluation-only. Checks and scoring never reach `advisor_qa.schema.labels`, the
 latent prices, the truth function or the injectors, even through other imports
