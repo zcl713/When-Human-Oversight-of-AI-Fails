@@ -216,6 +216,13 @@ dash.draw('numbers', (el) => {
     row('Reviewed set', `At ${state.k}% capacity the reviewer looks at ${intf(n)} runs. Risk-based review chooses the ${intf(n)} with the highest risk scores.`) +
     row('Random sampling', `Choosing ${intf(n)} runs at random catches about ${state.k}% of the errors, because each run has a ${pct1(a.inj / c.n)} chance of carrying one. The figure shown is the average of ${m.draws} simulated random draws, which is why it has decimals (about ${n1(a.rand[0])}). A single real draw gives a whole number that varies around it: the middle 90% of draws fall between ${n1(a.rand[1])} and ${n1(a.rand[2])}.`);
 });
+dash.draw('splitTable', (el) => {
+  const cap = rows('capture'), m = rows('meta'); if (!cap || !m) return;
+  const w = m.pipeline.world, total = d3.sum(['train', 'val', 'test'], (s) => cap[s].n), use = {train: 'Tuning the checks', val: 'Checking the tuning', test: 'The results we report'};
+  fillRows(el, ['train', 'val', 'test'], [[(s) => ({train: 'Train', val: 'Validation', test: 'Test'})[s], ''], [(s) => pct(cap[s].n / total), 'num'], [(s) => intf(cap[s].n), 'num'],
+    [(s) => cap[s].n / w.questions_per_day, 'num'], [(s) => Math.round(w.households * w.split_household_shares[['train', 'val', 'test'].indexOf(s)]), 'num'],
+    [(s) => cap[s].errors, 'num'], [(s) => use[s], '']]);
+});
 dash.draw('splits', (el) => {
   const cap = rows('capture'); if (!cap) return;
   fillRows(el, ['train', 'val', 'test'], [[(s) => s + (s === REPORT ? ' (reported)' : ''), ''], [(s) => intf(cap[s].n), 'num'], [(s) => cap[s].errors, 'num'],
