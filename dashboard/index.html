@@ -22,43 +22,59 @@
     <button class="qa-tab" role="tab" data-tab="snowball" aria-selected="false">Snowball</button>
     <button class="qa-tab" role="tab" data-tab="quality" aria-selected="false">Quality over time</button>
     <button class="qa-tab" role="tab" data-tab="register" aria-selected="false">Failure-mode register</button>
+    <button class="qa-tab" role="tab" data-tab="built" aria-selected="false">How we built it</button>
     <button class="qa-tab" role="tab" data-tab="method" aria-selected="false">Method &amp; definitions</button>
   </nav>
 
   <section class="qa-page" data-panel="summary" role="tabpanel">
+    <div class="qa-intro">
+      <h2>What this dashboard shows</h2>
+      <p>An AI assistant answers advisors' questions about client portfolios, and a team can review only a share of its answers. <b>The question:</b> with a limited review budget, does reviewing the answers our checks rank as riskiest catch more of the assistant's errors than reviewing a random sample?</p>
+      <p><b>The setup:</b> real agent traces are not available, so we generated <b data-draw="val" data-v="pipeline.world.runs" data-f="int">—</b> synthetic advisor-assistant runs and injected known errors into <b data-draw="val" data-v="pipeline.injection.target_error_share" data-f="pct">—</b> of them, from <b data-draw="val" data-v="pipeline.catalogue.modes">—</b> failure modes. A hidden label on each run says whether it carries an error, so we can count what each strategy finds. <button class="qa-link" type="button" data-goto="built">How we built it</button></p>
+      <p><b>Reading the K selector:</b> K is the review capacity, the share of runs a reviewer can look at (<span data-draw="kList">—</span>). Every chart shows which errors land in the reviewed K% under each strategy. The reviewer is assumed to catch every error they see.</p>
+    </div>
     <p class="qa-verdict" data-draw="verdict"></p>
-    <div class="qa-sliders"><label class="qa-slider">Review capacity K <select data-k aria-label="Review capacity"><option value="5">5%</option><option value="10" selected>10%</option></select></label>
+    <div class="qa-sliders"><label class="qa-slider">Review capacity K <select data-k data-draw="kopts" aria-label="Review capacity"></select></label>
       <label class="qa-slider">Errors shown <select data-group><option value="all">All errors</option><option value="hi">High-impact errors</option></select></label></div>
     <div class="qa-kpis" data-draw="tiles"></div>
+    <p class="qa-note" data-draw="effective"></p>
     <div class="qa-grid">
       <div class="qa-card"><div class="qa-titlerow"><h2>Errors in the reviewed set at each review capacity</h2></div><div class="qa-chart" data-draw="curve"></div><p class="qa-chart-summary"></p></div>
       <div class="qa-card"><div class="qa-titlerow"><h2>Risk score: errors vs clean runs</h2></div><div class="qa-chart" data-draw="hist"></div><p class="qa-chart-summary"></p></div>
     </div>
     <div class="qa-grid">
-      <div class="qa-card"><div class="qa-titlerow"><h2>If more or fewer runs carry an error (5%, 10%, 20%)</h2></div><div class="qa-chart" data-draw="sens"></div><p class="qa-chart-summary"></p></div>
+      <div class="qa-card"><div class="qa-titlerow"><h2>If more or fewer runs carry an error (<span data-draw="prevList">—</span>)</h2></div><div class="qa-chart" data-draw="sens"></div><p class="qa-chart-summary"></p></div>
       <div class="qa-card"><div class="qa-titlerow"><h2>The same on every split</h2></div><div class="qa-tablewrap"><table><thead><tr><th>Split</th><th class="num">Runs</th><th class="num">Errors</th><th class="num">Risk-based</th><th class="num">Random</th></tr></thead><tbody data-draw="splits"></tbody></table></div></div>
     </div>
   </section>
 
   <section class="qa-page" data-panel="strategies" role="tabpanel" hidden>
     <p class="qa-lede">At review capacity K a reviewer sees K% of the runs. Random sampling picks them at random; risk-based review takes the highest risk scores first (ties at random). The reviewer is assumed to catch every error they see, so the comparison is which errors land in the reviewed set.</p>
-    <div class="qa-sliders"><label class="qa-slider">Review capacity K <select data-k aria-label="Review capacity"><option value="5">5%</option><option value="10" selected>10%</option></select></label></div>
+    <div class="qa-sliders"><label class="qa-slider">Review capacity K <select data-k data-draw="kopts" aria-label="Review capacity"></select></label></div>
     <div class="qa-card"><div class="qa-titlerow"><h2>Errors in the reviewed set, by group</h2></div>
-      <div class="qa-tablewrap"><table><thead><tr><th>Group</th><th class="num">Errors</th><th class="num">Risk-based</th><th class="num">Random (90% range)</th><th class="num">Share, risk</th></tr></thead><tbody data-draw="groups"></tbody></table></div></div>
-    <div class="qa-card"><div class="qa-titlerow"><h2>Severity captured</h2></div><div class="qa-chart" data-draw="severity"></div><p class="qa-chart-summary"></p></div>
+      <div class="qa-tablewrap"><table><thead><tr><th>Group</th><th class="num">Errors</th><th class="num">Risk-based</th><th class="num">Random (90% range)</th><th class="num">Share, risk</th></tr></thead><tbody data-draw="groups"></tbody></table></div>
+      <p class="qa-note">In the error-type and family rows an error with two modes counts once, under its mode with the highest RPN; the high-impact and Lopa rows count it if any of its modes qualifies. Error type, family and Lopa's modes are defined on the Method &amp; definitions tab.</p></div>
+    <div class="qa-card"><div class="qa-titlerow"><h2>Severity captured</h2></div><div class="qa-chart" data-draw="severity"></div><p class="qa-chart-summary"></p>
+      <p class="qa-note">Severity is a placeholder score (the mode's severity in the test suite plus log10 of 1 + the dollar error), so read this chart as a ranking, not an amount.</p></div>
   </section>
 
   <section class="qa-page" data-panel="checks" role="tabpanel" hidden>
-    <p class="qa-lede">38 deterministic checks score every run. Each failure mode was forced on 40 runs in a stress set to see whether a check can see it; precision and false alarms come from the realistic test split.</p>
-    <div class="qa-card"><div class="qa-titlerow"><h2>Can the checks see each failure mode? (stress set, test split)</h2></div><div class="qa-chart" data-draw="stress"></div><p class="qa-chart-summary"></p></div>
-    <div class="qa-card"><div class="qa-titlerow"><h2>Recall by wording of the error</h2></div><div class="qa-tablewrap"><table><thead><tr><th>Mode</th><th class="num">Direct</th><th class="num">Hedged</th><th class="num">Implicit</th></tr></thead><tbody data-draw="styles"></tbody></table></div></div>
-    <div class="qa-card"><div class="qa-titlerow"><h2>Each check (realistic test split)</h2></div><div class="qa-tablewrap"><table><thead><tr><th>Check</th><th>Mode</th><th class="num">Weight</th><th class="num">Fires</th><th class="num">Mode runs</th><th class="num">Precision</th><th class="num">Recall</th></tr></thead><tbody data-draw="diag"></tbody></table></div><p class="qa-note" data-draw="decoys"></p></div>
+    <p class="qa-lede"><b data-draw="val" data-v="pipeline.checks.total">—</b> deterministic checks score every run. Each failure mode was forced on <b data-draw="val" data-v="pipeline.stress.runs_per_mode">—</b> runs in a stress set to see whether a check can see it; precision and false alarms come from the realistic test split.</p>
+    <div class="qa-card"><div class="qa-titlerow"><h2>Can the checks see each failure mode? (stress set, test split)</h2></div><div class="qa-chart" data-draw="stress"></div><p class="qa-chart-summary"></p>
+      <p class="qa-note">Bar: share of the forced runs that the mode's own check flags ("own"). "Any" counts runs flagged by at least one check. Colour: blue 90% or more, purple 50 to 89%, pink under 50%.</p></div>
+    <div class="qa-card"><div class="qa-titlerow"><h2>Recall by wording of the error</h2></div><div class="qa-tablewrap"><table><thead><tr><th>Mode</th><th class="num">Direct</th><th class="num">Hedged</th><th class="num">Implicit</th></tr></thead><tbody data-draw="styles"></tbody></table></div>
+      <p class="qa-note">The modes whose text comes from the wording pools, on the stress set. The pools' own definitions: direct is explicit wording a reviewer would flag at once; hedged is softened, conditional or attributed wording; implicit makes the point without the obvious trigger words.</p></div>
+    <div class="qa-card"><div class="qa-titlerow"><h2>Each check: what it flags and how it does (realistic test split)</h2></div>
+      <div class="qa-tablewrap scroll"><table><thead><tr><th>Check</th><th>Flags a run when…</th><th>Mode</th><th>Role</th><th class="num">Weight</th><th class="num">Fires</th><th class="num">Mode runs</th><th class="num">Precision</th><th class="num">Recall</th></tr></thead><tbody data-draw="diag"></tbody></table></div>
+      <p class="qa-note">Primary checks target one failure mode; precision and recall are against runs with that mode. Supporting checks are weaker signals; theirs are against runs with any error. Weight is the mode's severity in the test suite (1 for a supporting check). "—" means no run to measure on. Supporting checks are listed with the family of the module they live in.</p>
+      <p class="qa-note" data-draw="decoys"></p></div>
   </section>
 
   <section class="qa-page" data-panel="snowball" role="tabpanel" hidden>
-    <p class="qa-lede">A stale holdings snapshot is one root cause behind many wrong answers. Our runs contain four such incidents, each lasting about two hours. Review here is daily: K is a share of that day's runs, and the root cause counts as found when three affected answers have been reviewed.</p>
+    <p class="qa-lede">A stale holdings snapshot is one root cause behind many wrong answers. Our runs contain <b data-draw="nIncidents">—</b> such incidents, each lasting about <b data-draw="val" data-v="pipeline.injection.incident_hours">—</b> hours. Review here is daily: K is a share of that day's runs, and the root cause counts as found when <b data-draw="val" data-v="pipeline.root_cause_reviews">—</b> affected answers have been reviewed.</p>
     <div class="qa-card"><div class="qa-titlerow"><h2>Affected answers through the incident, and the chance each is reviewed</h2></div><div class="qa-chart" data-draw="snow"></div><p class="qa-chart-summary"></p></div>
-    <div class="qa-card"><div class="qa-tablewrap"><table><thead><tr><th>Incident</th><th>Split</th><th class="num">Answers</th><th class="num">Households</th><th>K</th><th>Strategy</th><th class="num">Reviewed</th><th class="num">Found</th><th class="num">Minutes to first</th><th class="num">Reached before</th><th class="num">Root cause</th></tr></thead><tbody data-draw="snowTable"></tbody></table></div></div>
+    <div class="qa-card"><div class="qa-tablewrap"><table><thead><tr><th>Incident</th><th>Split</th><th class="num">Answers</th><th class="num">Households</th><th>K</th><th>Strategy</th><th class="num">Reviewed</th><th class="num">Found</th><th class="num">Minutes to first</th><th class="num">Reached before</th><th class="num">Root cause</th></tr></thead><tbody data-draw="snowTable"></tbody></table></div>
+      <p class="qa-note">Reviewed: affected answers in the day's reviewed set. Found: share of simulated days on which at least one affected answer is reviewed. Minutes to first: time from the first affected answer to the first reviewed one. Reached before: affected answers sent before that. Root cause: share of days with enough reviewed answers to identify it. Averages over the simulated draws.</p></div>
   </section>
 
   <section class="qa-page" data-panel="quality" role="tabpanel" hidden>
@@ -68,27 +84,73 @@
   </section>
 
   <section class="qa-page" data-panel="register" role="tabpanel" hidden>
-    <div class="qa-card"><div class="qa-titlerow"><h2>The 31 failure modes</h2></div><div class="qa-tablewrap"><table><thead><tr data-draw="registerHead"></tr></thead><tbody data-draw="register"></tbody></table></div><p class="qa-note">Severity, likelihood and detectability come from LPL's test suite (T1, wrong tool, is our own addition). RPN = severity x likelihood x detectability; high-impact means RPN of 60 or more.</p></div>
+    <div class="qa-card"><div class="qa-titlerow"><h2>The <span data-draw="val" data-v="pipeline.catalogue.modes">—</span> failure modes</h2></div><div class="qa-tablewrap"><table><thead><tr data-draw="registerHead"></tr></thead><tbody data-draw="register"></tbody></table></div><p class="qa-note">Severity, likelihood and detectability come from LPL's test suite (<span data-draw="val" data-v="pipeline.catalogue.team_added" data-f="list">—</span>, wrong tool, is our own addition). RPN = severity × likelihood × detectability; high-impact means RPN of <span data-draw="val" data-v="high_impact_rpn">—</span> or more. Stress recall is the mode's own check on its forced runs.</p></div>
+  </section>
+
+  <section class="qa-page" data-panel="built" role="tabpanel" hidden>
+    <p class="qa-lede">How the runs, the errors and the checks behind every number were made. Each box is one stage, with the code that implements it (under <code>src/advisor_qa/</code>). Read left to right, row by row.</p>
+    <div class="qa-card"><div class="qa-titlerow"><h2>The pipeline</h2></div><div class="qa-chart qa-pipe" data-draw="pipeline"></div><p class="qa-chart-summary"></p>
+      <p class="qa-note">The injection stage writes each run's hidden label next to the trace. Only the evaluation (review at K) reads it; the QA view, the checks and the risk score never see labels, true prices or the injectors, and a test enforces it.</p></div>
+    <div class="qa-card qa-stages">
+      <h3>1. Synthetic world <code>world/</code> <code>truth/</code></h3>
+      <p><b data-draw="val" data-v="pipeline.world.households" data-f="int">—</b> households are sampled from the Federal Reserve's 2025 Survey of Consumer Finances and turned into accounts and holdings, with <b data-draw="val" data-v="pipeline.world.advisors">—</b> advisors. Prices are simulated for <b data-draw="val" data-v="pipeline.world.days">—</b> trading days, with calm and stress regimes and intraday paths; no market data is used. A ground-truth function gives each portfolio's true change from the simulated prices, and was checked against hand-worked examples.</p>
+      <h3>2. Questions <code>pipeline/questions.py</code></h3>
+      <p><b data-draw="val" data-v="pipeline.world.questions_per_day">—</b> questions a day of <b data-draw="val" data-v="pipeline.world.question_kinds">—</b> kinds, from "How much has my portfolio lost today?" to one account, a week, a benchmark, a tax or sell question, and deliberately ambiguous ones ("How did we do?"). Each question records what it really asks, so any answer can be scored.</p>
+      <h3>3. Mock tools <code>pipeline/tools.py</code></h3>
+      <p><b data-draw="val" data-v="pipeline.world.tools">—</b> tools modelled on a typical advisor platform: client search, accounts, positions, quotes, fund prices, performance, news, yields and an email draft. They read the synthetic world, so the same seed gives the same outputs. The inventory is our design; the client's workbook does not define one.</p>
+      <h3>4. Correct agent <code>pipeline/agent.py</code> <code>pipeline/decoys.py</code></h3>
+      <p>Deterministic code resolves the question, calls the tools and answers from their outputs, following the workbook's pass criteria (for example, a fund priced from an estimate says so). Clean runs carry benign variation that should not be flagged: rounding, retried and reordered calls, and <i>decoys</i>, wording that looks like an error but is not (neutral tax language, other ways of stating an estimate or a disclosure).</p>
+      <h3>5. Error injection and hidden labels <code>inject/</code> <code>pipeline/calibrate.py</code></h3>
+      <p>Each failure mode has an exposure rule (which questions it can affect) and a placeholder rate set by the workbook's likelihood score, all multiplied by one scale, <code>rate_scale</code>. The base case is <b data-draw="val" data-v="pipeline.injection.target_error_share" data-f="pct">—</b> of runs with an error, chosen from the team's review of published error rates for AI agents on narrow tasks. <code>pipeline.calibrate</code> finds the scale that gives it (<b data-draw="val" data-v="pipeline.injection.rate_scale">—</b>), and <span data-draw="sensScales">—</span> give the sensitivity runs. Errors vary in size, can touch only part of a portfolio, and their text comes from fixed pools of direct, hedged and implicit wording. The injector reruns the same agent with a fault switched on, so the trace stays consistent, and writes a hidden label: which modes, a severity, and whether each error took effect.</p>
+      <h3>6. OpenTelemetry trace <code>otel/</code> <code>store/</code></h3>
+      <p>Each run is written as an OpenTelemetry trace, as an instrumented agent would emit it: an agent span, a model span and one span per tool call, with the prompt, tool arguments and results recorded (GenAI semantic conventions v0.1.0).</p>
+      <h3>7. QA view <code>qa/view.py</code></h3>
+      <p>The QA layer reads only the trace and derives a <b data-draw="val" data-v="pipeline.world.trace_fields">—</b>-field view in <b data-draw="val" data-v="pipeline.world.trace_groups">—</b> groups: the run, intent and scope, tool calls, data per holding, data per run, the calculation and the answer.</p>
+      <h3>8. Checks <code>checks/</code></h3>
+      <p><b data-draw="val" data-v="pipeline.checks.total">—</b> deterministic checks read the view, the raw tool results and the CRM directory: <b data-draw="val" data-v="pipeline.checks.primary">—</b> primary checks, one per failure mode, and <b data-draw="val" data-v="pipeline.checks.supporting">—</b> supporting signals. Most test a rule any correct answer must obey (arithmetic, reconciliation, freshness, grounding, entitlements); the disclosure and claim checks accept any wording but work on words. <button class="qa-link" type="button" data-goto="checks">Each check's definition</button></p>
+      <h3>9. Risk score <code>scoring/weighted.py</code></h3>
+      <p>The sum, over the checks that fire, of the client test suite's severity for the mode each check targets (1 for a supporting check). The weights are not tuned on our data: we wrote the errors, so tuning on them would be circular.</p>
+      <h3>10. Review at K <code>eval/evaluate.py</code></h3>
+      <p>At review capacity K the reviewed set is a random K% of the runs or the K% with the highest risk scores, ties broken at random. The reviewer is assumed to catch every error they see. Households are split <span data-draw="splitShares">—</span> into train, validation and test, and dates into blocks with test last; checks were tuned on train, and the results shown are on the test split.</p>
+      <h3>The stress set <code>pipeline/stress.py</code></h3>
+      <p>At <b data-draw="val" data-v="pipeline.injection.target_error_share" data-f="pct">—</b> prevalence a rare mode has only a handful of runs, so per-mode recall comes from a separate set: for each mode and split, <b data-draw="val" data-v="pipeline.stress.runs_per_mode">—</b> questions the mode applies to, with the mode forced (<b data-draw="val" data-v="pipeline.stress.runs_per_split" data-f="int">—</b> runs per split). Every stress run has an error, so it gives recall only, never precision or lift.</p>
+    </div>
   </section>
 
   <section class="qa-page" data-panel="method" role="tabpanel" hidden>
     <div class="qa-card"><h2>The experiment</h2><ul class="qa-steps">
-      <li><b>Data:</b> about 10,800 synthetic runs (750 households from the 2025 Survey of Consumer Finances, 180 trading days, 60 questions a day), each with a trace and a hidden label. 10% of runs carry an injected error (31 failure modes): the base case, chosen from the team's review of published error rates for AI agents. 5% and 20% are sensitivity checks.</li>
+      <li><b>Data:</b> <span data-draw="val" data-v="pipeline.world.runs" data-f="int">—</span> synthetic runs (<span data-draw="val" data-v="pipeline.world.households" data-f="int">—</span> households from the 2025 Survey of Consumer Finances, <span data-draw="val" data-v="pipeline.world.days">—</span> trading days, <span data-draw="val" data-v="pipeline.world.questions_per_day">—</span> questions a day), each with a trace and a hidden label. <span data-draw="val" data-v="pipeline.injection.target_error_share" data-f="pct">—</span> of runs carry an injected error (<span data-draw="val" data-v="pipeline.catalogue.modes">—</span> failure modes): the base case, chosen from the team's review of published error rates for AI agents. <span data-draw="prevOthers">—</span> are sensitivity checks.</li>
       <li><b>Splits:</b> train, validation and test by date and household. The results shown are on the test split.</li>
-      <li><b>Risk score:</b> the sum, over the checks that fire, of the test suite's severity (1 for supporting checks). Only a few distinct scores exist, so ties are broken at random.</li>
+      <li><b>Risk score:</b> the sum, over the checks that fire, of the test suite's severity (1 for supporting checks). Only <span data-draw="val" data-v="distinct_scores">—</span> distinct scores occur on the test split, so ties are broken at random.</li>
       <li><b>Review:</b> at capacity K the reviewed set is a random K% of the runs or the highest-scoring K%. The reviewer is assumed to catch every error they see; there is no reviewer model.</li>
-      <li><b>Ranges:</b> random sampling and tie-breaking are simulated <span data-draw="draws">500</span> times with a fixed seed; ranges are the middle 90%. The errors and scores never change.</li>
+      <li><b>Ranges:</b> random sampling and tie-breaking are simulated <span data-draw="val" data-v="draws">—</span> times with a fixed seed; ranges are the middle 90%. The errors and scores never change.</li>
     </ul></div>
-    <div class="qa-card"><h2>Definitions</h2><dl class="qa-defs">
-      <dt>High-impact error</dt><dd>An injected error whose failure mode has RPN of 60 or more (D1, D2, C1, C2, C6, I1, I2, O1).</dd>
-      <dt>Error type</dt><dd>Reasoning, Planning or System execution: where in the agent's workflow the failure starts.</dd>
-      <dt>Stress set</dt><dd>40 runs per failure mode with that mode forced; used for per-mode recall only, never for lift or precision.</dd>
-      <dt>Snowball</dt><dd>One root cause behind many answers: a stale holdings snapshot affecting every answer in a two-hour window.</dd>
+    <div class="qa-card"><h2>Glossary</h2><dl class="qa-defs">
+      <dt>Review capacity K</dt><dd>The share of runs a reviewer can look at. We test <span data-draw="kList">—</span> (config <code>review_capacity_k</code>).</dd>
+      <dt>Random vs risk-based review</dt><dd>Random review picks K% of the runs at random. Risk-based review picks the K% with the highest risk scores, breaking ties at random.</dd>
+      <dt>Recall</dt><dd>The share of errors that land in the reviewed set. Since the reviewer is assumed to catch what they see, this is the share of errors caught. Random review's expected recall equals K.</dd>
+      <dt>Lift</dt><dd>Risk-based recall divided by random recall at the same K: how many times more errors the ranking puts in front of the reviewer.</dd>
+      <dt>Risk score</dt><dd>The sum of the weights of the checks that fire on a run; a weight is the test suite's severity of the mode the check targets, or 1 for a supporting check. Clean runs mostly score 0.</dd>
+      <dt>RPN and tiers</dt><dd>Risk priority number = severity × likelihood × detectability, each scored 1 to 5 in the client's test suite (higher detectability means harder to catch). Tiers: <span data-draw="tiers">—</span>. The cut-offs are our inputs, not client policy.</dd>
+      <dt>High-impact error</dt><dd>An injected error whose failure mode has RPN of <span data-draw="val" data-v="high_impact_rpn">—</span> or more: <span data-draw="val" data-v="pipeline.catalogue.high_impact" data-f="list">—</span>.</dd>
+      <dt>Error type vs family</dt><dd>Error type is where in the agent's workflow the failure starts: Planning (reading the question, choosing scope or tool), Reasoning (working with what came back) or System execution (the tools and data themselves). Family is the test suite's category, the letter of the mode id: <span data-draw="families">—</span>.</dd>
+      <dt>Stress set</dt><dd><span data-draw="val" data-v="pipeline.stress.runs_per_mode">—</span> runs per failure mode and split with that mode forced; used for per-mode recall only, never for lift or precision.</dd>
+      <dt>Own check vs any check</dt><dd>A mode's own check is the primary check mapped to it. "Any check" means at least one of the <span data-draw="val" data-v="pipeline.checks.total">—</span> checks fires, which is what puts a run in the risk ranking.</dd>
+      <dt>Decoy</dt><dd>A clean run with benign variation that looks like an error: neutral tax wording, another way of stating an estimate or a disclosure, a retried call that succeeded. How often decoys are flagged is the false-alarm rate.</dd>
+      <dt>Effective flag</dt><dd>Whether an injected error changed anything observable in the run (the answer, the question, the intent or scope, or the tool calls), measured by replaying the run without that mode. An error masked by another can have no effect.</dd>
+      <dt>Lopa's modes</dt><dd>Lopa is our contact at LPL. The dashboard groups <span data-draw="lopa">—</span> as Lopa's priority failure modes. The project docs do not record why these were chosen.</dd>
+      <dt>Team-added mode</dt><dd>The client's test workbook has no wrong-tool test, so the team added <span data-draw="t1">—</span>, scored and tiered like the workbook's modes.</dd>
+      <dt>Snowball</dt><dd>One root cause behind many answers: a stale holdings snapshot affecting every answer in a <span data-draw="val" data-v="pipeline.injection.incident_hours">—</span>-hour window.</dd>
     </dl></div>
-    <div class="qa-card"><h2>Limits</h2><ul class="qa-steps">
-      <li>We wrote both the errors and the checks, so the results are closer to an upper bound than a neutral measurement.</li>
-      <li>Wording-dependent checks (advice, forecasts, tax, safety claims) miss hedged and implicit wording; see the Checks tab.</li>
-      <li>The synthetic data has no drift and no real reviewers; the monitor on the Quality tab is a sketch, not a calibrated production alert.</li>
+    <div class="qa-card"><h2>Caveats</h2><ul class="qa-steps">
+      <li><b>We wrote both the errors and the checks.</b> The wording pools and the claim patterns share an author, and no independent review is planned, so the results are closer to an upper bound than a neutral measurement.</li>
+      <li><b>The checks work on words.</b> The disclosure and claim checks accept any wording but still read words, so implicit advice and hedged or implicit tax and safety claims are often missed (Checks tab). A language-model judge would be the next layer; it is not built.</li>
+      <li><b>Placeholders.</b> How errors split across modes is the workbook's likelihood score times one scale, not a measured rate, and the severity score is a placeholder formula.</li>
+      <li><b>The base case is not LPL data.</b> The <span data-draw="val" data-v="pipeline.injection.target_error_share" data-f="pct">—</span> error rate rests on published error rates for AI agents on narrow tasks; no source measures this setting. That is why <span data-draw="prevOthers">—</span> are shown too.</li>
+      <li><b>Small per-mode counts.</b> On the realistic test split some modes have no runs at all (<span data-draw="zeroModes">—</span>), so per-mode recall comes from the stress set.</li>
+      <li><b>Some modes look alike in the trace.</b> When the agent does the arithmetic itself, the trace shows only that the total does not add up, not why; and when two modes interact, the run keeps both labels even if one had no effect.</li>
+      <li><b>No real reviewers and no drift.</b> The reviewer is assumed to catch everything reviewed, and the synthetic data does not drift over time.</li>
+      <li><b>The monitor is a sketch.</b> The label-free monitor on the Quality tab was evaluated on only <span data-draw="monitorIncidents">—</span> incident days, too few to call it calibrated.</li>
     </ul></div>
   </section>
 </div>
