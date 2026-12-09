@@ -76,3 +76,31 @@ def test_snowball_and_quality_come_from_the_runs() -> None:
     assert len(snow) == 4 and all(i["flagged"] <= i["answers"] for i in snow)
     assert sum(d["errors"] for d in q["days"]) == sum(c["errors"] for c in cap.values())
     assert sum(d["runs"] for d in q["days"]) == sum(c["n"] for c in cap.values())
+
+
+def test_check_definitions_cover_every_check() -> None:
+    from advisor_qa.checks.rules import CHECKS
+
+    diag = load("checks")["diagnostics"]
+    assert [r["check"] for r in diag] == list(CHECKS)
+    for r in diag:
+        mode = CHECKS[r["check"]][1]
+        assert r["definition"] and r["definition"][0].isupper()
+        assert r["role"] == ("primary" if mode else "supporting")
+        assert r["family"] in load("meta")["families"]
+
+
+def test_pipeline_facts_agree_with_the_data() -> None:
+    meta, diag, reg = load("meta"), load("checks")["diagnostics"], load("register")
+    p = meta["pipeline"]
+    assert p["world"]["runs"] == sum(meta["runs"].values())
+    assert p["world"]["runs"] == p["world"]["days"] * p["world"]["questions_per_day"]
+    assert p["injection"]["errors"] == sum(meta["errors"].values())
+    assert p["checks"]["total"] == len(diag) == p["checks"]["primary"] + p["checks"]["supporting"]
+    assert p["catalogue"]["modes"] == len(reg)
+    assert set(p["catalogue"]["high_impact"]) == {r["id"] for r in reg if r["high_impact"]}
+    assert p["stress"]["runs_per_mode"] * p["catalogue"]["modes"] == p["stress"]["runs_per_split"]
+    eff = p["effective"]
+    assert eff["runs_with_error"] == meta["errors"]["test"]
+    for k, c in eff["capacities"].items():
+        assert int(k) in meta["capacities"] and c["errors_caught"] <= eff["runs_with_error"]

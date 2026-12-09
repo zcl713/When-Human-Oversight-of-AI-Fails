@@ -31,8 +31,17 @@ EVALS = {
     "10%": REPO / "data/synthetic/eval",
     "20%": REPO / "data/synthetic/eval_p20",
 }
+# The rate scales the 5% and 20% runs were generated with (`pipeline.generate --rate-scale`); the
+# run manifests do not record them. Found by `pipeline.calibrate --target 0.05 / 0.20`.
+SENSITIVITY_RATE_SCALES = {"5%": 0.0742, "20%": 0.3125}
 CATALOGUE = REPO / "data/reference/test_catalogue.csv"
+CONFIG = REPO / "config/default.yaml"
 SPLITS = ("train", "val", "test")
+ROOT_CAUSE_REVIEWS = 3  # snowball: reviewed affected answers that identify the root cause
+MONITOR_ROBUST_SDS = 4  # quality monitor: limit = train median + this many robust deviations
+TIER_THRESHOLDS = {"Critical": 60, "High": 36, "Medium": 18}
+FAMILY_OF_MODULE = {"rules_data": "D", "rules_calc": "C", "rules_intent": "I",
+                    "rules_output": "O", "rules_security": "S"}  # fmt: skip
 CAPACITIES = [5, 10]  # the review capacities we evaluate (config: review_capacity_k), % of the runs
 KS = CAPACITIES
 HIGH_IMPACT_RPN = 60
@@ -58,7 +67,116 @@ ERROR_TYPE["T1"] = T1_TYPE
 
 
 def tier(rpn: int) -> str:
-    return "Critical" if rpn >= 60 else "High" if rpn >= 36 else "Medium" if rpn >= 18 else "Low"
+    for name, low in TIER_THRESHOLDS.items():
+        if rpn >= low:
+            return name
+    return "Low"
+
+
+def check_definitions() -> list[dict]:
+    """Each check's id, plain-English definition (its docstring), target mode, role and family."""
+    import inspect
+    import re
+
+    from advisor_qa.checks.rules import CHECKS
+
+    lead = re.compile(r"^(?:[A-Z]\d(?:/[A-Z]\d)*)?\s*(?:compliance\s+)?(?:support)?\s*:\s*", re.I)
+    out = []
+    for name, (fn, mode) in CHECKS.items():
+        doc = " ".join((inspect.getdoc(fn) or "").split("\n\n")[0].split())
+        text = lead.sub("", doc)
+        module = fn.__module__.rsplit(".", 1)[-1]
+        out.append(
+            dict(
+                check=name,
+                definition=text[:1].upper() + text[1:],
+                mode=mode,
+                role="primary" if mode else "supporting",
+                family=mode[0] if mode else FAMILY_OF_MODULE[module],
+                module=f"checks/{module}.py",
+            )
+        )
+    return out
+
+
+def pipeline_facts(dfs: dict[str, pd.DataFrame]) -> dict:
+    """Counts and settings for the explanatory text, read from the config, catalogue and runs."""
+    import yaml
+
+    from advisor_qa.schema.trace import schema_fields
+
+    cfg = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+    cat = pd.read_csv(CATALOGUE)
+    defs = check_definitions()
+    fields = schema_fields()
+    stress_manifest = json.loads((STRESS / "manifest.json").read_text(encoding="utf-8"))
+    n_runs = sum(len(d) for d in dfs.values())
+    n_err = sum(int(d.err.sum()) for d in dfs.values())
+    rpn = cat.severity * cat.likelihood * cat.detectability
+    test_report = json.loads((EVALS["10%"] / "test" / "report.json").read_text(encoding="utf-8"))
+    effective = {
+        "runs_with_error": test_report["runs_with_error"],
+        "runs_with_effective_error": test_report.get("runs_with_effective_error"),
+        "capacities": {
+            str(round(float(k) * 100)): {
+                "errors_caught": c["effective"]["errors_caught"],
+                "recall": c["effective"]["recall"],
+                "random_recall": c["effective"]["random_recall_expected"],
+                "lift": c["effective"]["lift_recall"],
+            }
+            for k, c in test_report["capacities"].items()
+            if "effective" in c
+        },
+    }
+    return {
+        "world": {
+            "households": cfg["n_households"],
+            "days": cfg["n_days"],
+            "questions_per_day": cfg["questions_per_day"],
+            "runs": n_runs,
+            "advisors": cfg["households"]["n_advisors"],
+            "instruments": len(pd.read_csv(REPO / "data/reference/instruments.csv")),
+            "question_kinds": len(cfg["pipeline"]["question_mix"]),
+            "tools": len(cfg["pipeline"]["tools"]),
+            "trace_fields": len(fields),
+            "trace_groups": len({f.group for f in fields}),
+            "split_household_shares": [
+                round(1 - cfg["split"]["val_household_fraction"]
+                      - cfg["split"]["test_household_fraction"], 2),
+                cfg["split"]["val_household_fraction"],
+                cfg["split"]["test_household_fraction"],
+            ],  # fmt: skip
+        },
+        "injection": {
+            "target_error_share": cfg["injection"]["target_error_share"],
+            "rate_scale": cfg["injection"]["rate_scale"],
+            "sensitivity_rate_scales": SENSITIVITY_RATE_SCALES,
+            "errors": n_err,
+            "error_share": n_err / n_runs,
+            "incident_hours": cfg["injection"]["d5_incident_hours"],
+            "decoy_rate": cfg["clean_noise"]["decoy_rate"],
+            "paraphrase_rate": cfg["clean_noise"]["paraphrase_rate"],
+        },
+        "catalogue": {
+            "modes": len(cat),
+            "workbook_modes": int((cat.origin == "client_workbook").sum()),
+            "team_added": cat.loc[cat.origin == "team_added", "test_id"].tolist(),
+            "high_impact": cat.loc[rpn >= HIGH_IMPACT_RPN, "test_id"].tolist(),
+            "tiers": TIER_THRESHOLDS,
+        },
+        "checks": {
+            "total": len(defs),
+            "primary": sum(d["role"] == "primary" for d in defs),
+            "supporting": sum(d["role"] == "supporting" for d in defs),
+        },
+        "stress": {
+            "runs_per_split": stress_manifest["counts"]["test"],
+            "runs_per_mode": stress_manifest["counts"]["test"] // len(cat),
+        },
+        "effective": effective,
+        "root_cause_reviews": ROOT_CAUSE_REVIEWS,
+        "monitor_robust_sds": MONITOR_ROBUST_SDS,
+    }
 
 
 def load_split(split: str, weights: dict[str, float]) -> pd.DataFrame:
@@ -234,6 +352,8 @@ def checks_block(df_test: pd.DataFrame, weights: dict[str, float]) -> dict:
     diag = check_diagnostics(flags[list(weights)], lab)
     diag["weight"] = diag["check"].map(weights)
     diag = diag.replace({np.nan: None})
+    defs = {d["check"]: d for d in check_definitions()}
+    diag = [{**defs[r["check"]], **r} for r in diag.to_dict("records")]
     stress = {s: table(STRESS, s).to_dict("records") for s in ("train", "test")}
     styles = {}
     for s in ("train", "test"):
@@ -246,7 +366,7 @@ def checks_block(df_test: pd.DataFrame, weights: dict[str, float]) -> dict:
         ]
     rep = json.loads((EVALS["10%"] / "test" / "report.json").read_text(encoding="utf-8"))
     return {
-        "diagnostics": diag.to_dict("records"),
+        "diagnostics": diag,
         "stress": stress,
         "styles": styles,
         "decoys": rep["decoys"],
@@ -336,7 +456,9 @@ def snowball(dfs: dict[str, pd.DataFrame], rng: np.random.Generator) -> list[dic
                     t = np.sort(minutes[s & aff.to_numpy()])
                     stats[m]["rev"].append(len(t))
                     stats[m]["first"].append(t[0] if len(t) else np.nan)
-                    stats[m]["third"].append(t[2] if len(t) > 2 else np.nan)
+                    stats[m]["third"].append(
+                        t[ROOT_CAUSE_REVIEWS - 1] if len(t) >= ROOT_CAUSE_REVIEWS else np.nan
+                    )
                     stats[m]["reached"].append(
                         int(((minutes < (t[0] if len(t) else 1e9)) & aff.to_numpy()).sum())
                     )
@@ -396,7 +518,7 @@ def quality(dfs: dict[str, pd.DataFrame]) -> dict:
     train = g[g.split == "train"].flag_share
     med = float(train.median())
     mad = float((train - med).abs().median())
-    limit = med + 4 * 1.4826 * mad  # a robust upper limit set on the train days only
+    limit = med + MONITOR_ROBUST_SDS * 1.4826 * mad  # a robust upper limit, train days only
     g["alert"] = g.flag_share > limit
     ev = g[g.split != "train"]
     calm = g[g.regime == "calm"]
@@ -449,8 +571,9 @@ def main(out: Path) -> None:
         "capacities": CAPACITIES,
         "report_split": "test",
         "distinct_scores": int(dfs["test"].score.nunique()),
-        "stress_runs_per_mode": 40,
     }
+    meta["pipeline"] = pipeline_facts(dfs)
+    meta["stress_runs_per_mode"] = meta["pipeline"]["stress"]["runs_per_mode"]
     files = {
         "meta": meta,
         "capture": cap,
