@@ -1,17 +1,47 @@
 """The dashboard's data files (dashboard/data) agree with the catalogue and with each other."""
 
+import importlib.util
 import json
 from pathlib import Path
+from types import ModuleType
 
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "dashboard" / "data"
 CATALOGUE = ROOT / "data" / "reference" / "test_catalogue.csv"
+BUILDER = ROOT / "dashboard" / "tools" / "build_dashboard_data.py"
 
 
 def load(name: str):  # type: ignore[no-untyped-def]
     return json.loads((DATA / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def builder() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("build_dashboard_data", BUILDER)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_flag_frame_keeps_each_runs_flags() -> None:
+    # Run ids are strings and the frame has a default 0..n-1 index, as in the generator.
+    df = pd.DataFrame({"run": ["r-1", "r-2", "r-3"], "fired": [["a"], [], ["a", "b"]]})
+    flags = builder().flag_frame(df, ["a", "b"])
+    assert list(flags.index) == ["r-1", "r-2", "r-3"]
+    assert flags["a"].tolist() == [True, False, True]
+    assert flags["b"].tolist() == [False, False, True]
+    assert flags.dtypes.eq(bool).all()
+
+
+def test_check_table_counts_real_fires() -> None:
+    diag = load("checks")["diagnostics"]
+    assert sum(r["fires"] for r in diag) > 0
+    # A primary check whose mode has runs on the test split and a perfect stress-set record
+    # (D1, 40 of 40) must fire on the realistic split too.
+    d1 = next(r for r in diag if r["mode"] == "D1")
+    assert d1["mode_runs"] > 0 and d1["fires"] > 0 and d1["recall"] > 0
 
 
 def test_register_comes_from_the_catalogue() -> None:

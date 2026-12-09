@@ -209,15 +209,25 @@ def sensitivity() -> list[dict]:
     return out
 
 
+def flag_frame(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
+    """One boolean column per check, indexed by run id: did the check fire on the run?
+
+    Built from plain arrays: Series built from `df` carry its row index, and passing them to a
+    frame with `index=df.run` would align them on that index instead (all NaN, so no check fires).
+    """
+    return pd.DataFrame(
+        {c: np.array([c in f for f in df.fired], dtype=bool) for c in cols},
+        index=pd.Index(df.run.to_numpy(), name="run"),
+    )
+
+
 def checks_block(df_test: pd.DataFrame, weights: dict[str, float]) -> dict:
     from advisor_qa.eval.evaluate import check_diagnostics
     from advisor_qa.eval.phrasing_report import POOL_MODES, rows as style_rows
     from advisor_qa.eval.stress_report import table
 
     cols = sorted({k for f in df_test.fired for k in f} | set(weights))
-    flags = pd.DataFrame(
-        {c: df_test.fired.apply(lambda f, c=c: c in f) for c in cols}, index=df_test.run
-    )
+    flags = flag_frame(df_test, cols)
     lab = pd.DataFrame(
         {"error": df_test.err.to_numpy(), "modes": df_test.modes.to_numpy()}, index=df_test.run
     )
