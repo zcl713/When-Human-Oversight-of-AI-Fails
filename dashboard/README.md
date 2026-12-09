@@ -22,8 +22,8 @@ the other data files, and the K selector's options come from `meta.capacities`.
 
 | Tab | Shows |
 |---|---|
-| Summary | What the dashboard shows; verdict; errors in the reviewed set at K = 5% and 10%; risk-score separation; results by error prevalence (5/10/20%); all three splits; the effective-error result |
-| Strategy comparison | Per group (error type, family, high-impact, Lopa's modes) at the chosen K, and severity captured |
+| Summary | Verdict; errors in the reviewed set at K = 5% and 10%; risk-score separation; results by error prevalence (5/10/20%); all three splits; the effective-error result; "What this dashboard shows" at the bottom |
+| Strategy comparison | Per group (error type, family, high-impact, client priority modes) at the chosen K, and severity captured |
 | Checks | Per-mode recall on the stress set, recall by wording, and one table of every check: its definition (docstring), mode, role, weight, fires, precision and recall; false alarms on clean runs |
 | Snowball | The four stale-snapshot incidents in our runs: who gets reviewed, how fast, how many answers go out first |
 | Quality over time | Daily error share over 180 days and a label-free monitor on the flagged share |

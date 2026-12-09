@@ -27,12 +27,6 @@
   </nav>
 
   <section class="qa-page" data-panel="summary" role="tabpanel">
-    <div class="qa-intro">
-      <h2>What this dashboard shows</h2>
-      <p>An AI assistant answers advisors' questions about client portfolios, and a team can review only a share of its answers. <b>The question:</b> with a limited review budget, does reviewing the answers our checks rank as riskiest catch more of the assistant's errors than reviewing a random sample?</p>
-      <p><b>The setup:</b> real agent traces are not available, so we generated <b data-draw="val" data-v="pipeline.world.runs" data-f="int">—</b> synthetic advisor-assistant runs and injected known errors into <b data-draw="val" data-v="pipeline.injection.target_error_share" data-f="pct">—</b> of them, from <b data-draw="val" data-v="pipeline.catalogue.modes">—</b> failure modes. A hidden label on each run says whether it carries an error, so we can count what each strategy finds. <button class="qa-link" type="button" data-goto="built">How we built it</button></p>
-      <p><b>Reading the K selector:</b> K is the review capacity, the share of runs a reviewer can look at (<span data-draw="kList">—</span>). Every chart shows which errors land in the reviewed K% under each strategy. The reviewer is assumed to catch every error they see.</p>
-    </div>
     <p class="qa-verdict" data-draw="verdict"></p>
     <div class="qa-sliders"><label class="qa-slider">Review capacity K <select data-k data-draw="kopts" aria-label="Review capacity"></select></label>
       <label class="qa-slider">Errors shown <select data-group><option value="all">All errors</option><option value="hi">High-impact errors</option></select></label></div>
@@ -46,6 +40,12 @@
       <div class="qa-card"><div class="qa-titlerow"><h2>If more or fewer runs carry an error (<span data-draw="prevList">—</span>)</h2></div><div class="qa-chart" data-draw="sens"></div><p class="qa-chart-summary"></p></div>
       <div class="qa-card"><div class="qa-titlerow"><h2>The same on every split</h2></div><div class="qa-tablewrap"><table><thead><tr><th>Split</th><th class="num">Runs</th><th class="num">Errors</th><th class="num">Risk-based</th><th class="num">Random</th></tr></thead><tbody data-draw="splits"></tbody></table></div></div>
     </div>
+    <div class="qa-intro">
+      <h2>What this dashboard shows</h2>
+      <p>An AI assistant answers advisors' questions about client portfolios, and a team can review only a share of its answers. <b>The question:</b> with a limited review budget, does reviewing the answers our checks rank as riskiest catch more of the assistant's errors than reviewing a random sample?</p>
+      <p><b>The setup:</b> real agent traces are not available, so we generated <b data-draw="val" data-v="pipeline.world.runs" data-f="int">—</b> synthetic advisor-assistant runs and injected known errors into <b data-draw="val" data-v="pipeline.injection.target_error_share" data-f="pct">—</b> of them, from <b data-draw="val" data-v="pipeline.catalogue.modes">—</b> failure modes. A hidden label on each run says whether it carries an error, so we can count what each strategy finds. <button class="qa-link" type="button" data-goto="built">How we built it</button></p>
+      <p><b>Reading the K selector:</b> K is the review capacity, the share of runs a reviewer can look at (<span data-draw="kList">—</span>). Every chart shows which errors land in the reviewed K% under each strategy. The reviewer is assumed to catch every error they see.</p>
+    </div>
   </section>
 
   <section class="qa-page" data-panel="strategies" role="tabpanel" hidden>
@@ -53,7 +53,7 @@
     <div class="qa-sliders"><label class="qa-slider">Review capacity K <select data-k data-draw="kopts" aria-label="Review capacity"></select></label></div>
     <div class="qa-card"><div class="qa-titlerow"><h2>Errors in the reviewed set, by group</h2></div>
       <div class="qa-tablewrap"><table><thead><tr><th>Group</th><th class="num">Errors</th><th class="num">Risk-based</th><th class="num">Random (90% range)</th><th class="num">Share, risk</th></tr></thead><tbody data-draw="groups"></tbody></table></div>
-      <p class="qa-note">In the error-type and family rows an error with two modes counts once, under its mode with the highest RPN; the high-impact and Lopa rows count it if any of its modes qualifies. Error type, family and Lopa's modes are defined on the Method &amp; definitions tab.</p></div>
+      <p class="qa-note">In the error-type and family rows an error with two modes counts once, under its mode with the highest RPN; the high-impact and client priority rows count it if any of its modes qualifies. Error type, family and client priority modes are defined on the Method &amp; definitions tab.</p></div>
     <div class="qa-card"><div class="qa-titlerow"><h2>Severity captured</h2></div><div class="qa-chart" data-draw="severity"></div><p class="qa-chart-summary"></p>
       <p class="qa-note">Severity is a placeholder score (the mode's severity in the test suite plus log10 of 1 + the dollar error), so read this chart as a ranking, not an amount.</p></div>
   </section>
@@ -138,7 +138,7 @@
       <dt>Own check vs any check</dt><dd>A mode's own check is the primary check mapped to it. "Any check" means at least one of the <span data-draw="val" data-v="pipeline.checks.total">—</span> checks fires, which is what puts a run in the risk ranking.</dd>
       <dt>Decoy</dt><dd>A clean run with benign variation that looks like an error: neutral tax wording, another way of stating an estimate or a disclosure, a retried call that succeeded. How often decoys are flagged is the false-alarm rate.</dd>
       <dt>Effective flag</dt><dd>Whether an injected error changed anything observable in the run (the answer, the question, the intent or scope, or the tool calls), measured by replaying the run without that mode. An error masked by another can have no effect.</dd>
-      <dt>Lopa's modes</dt><dd>Lopa is our contact at LPL. The dashboard groups <span data-draw="lopa">—</span> as Lopa's priority failure modes. The project docs do not record why these were chosen.</dd>
+      <dt>Client priority modes</dt><dd><span data-draw="priority">—</span> — the failure modes the client named as priorities.</dd>
       <dt>Team-added mode</dt><dd>The client's test workbook has no wrong-tool test, so the team added <span data-draw="t1">—</span>, scored and tiered like the workbook's modes.</dd>
       <dt>Snowball</dt><dd>One root cause behind many answers: a stale holdings snapshot affecting every answer in a <span data-draw="val" data-v="pipeline.injection.incident_hours">—</span>-hour window.</dd>
     </dl></div>

@@ -17,7 +17,7 @@ function groupLabel(g) {
   if (kind === 'type') return val;
   if (kind === 'hi') return 'High-impact, ' + val.toLowerCase();
   if (kind === 'family') return `Family ${val}: ${(m.families || {})[val] || ''}`;
-  if (kind === 'lopa') return `Lopa: ${val} (${((m.lopa || {})[val] || []).join(', ')})`;
+  if (kind === 'priority') return `Client priority: ${val} (${((m.priority || {})[val] || []).join(', ')})`;
   return g;
 }
 
@@ -68,7 +68,11 @@ dash.draw('tiers', (el) => {
   el.textContent = t.map(([n, v]) => `${n} ≥ ${v}`).join(', ') + `, Low below ${t[t.length - 1][1]}`;
 });
 dash.draw('families', (el) => { const m = rows('meta'); if (m) el.textContent = Object.entries(m.families).map(([k, v]) => `${k} ${v.toLowerCase()}`).join(', '); });
-dash.draw('lopa', (el) => { const m = rows('meta'); if (m) el.textContent = Object.entries(m.lopa).map(([k, v]) => `${k.toLowerCase()} (${v.join(', ')})`).join(', '); });
+dash.draw('priority', (el) => {
+  const m = rows('meta'); if (!m) return;
+  const t = Object.entries(m.priority).map(([k, v]) => `${k.toLowerCase()} (${v.join(', ')})`).join(', ');
+  el.textContent = t.charAt(0).toUpperCase() + t.slice(1);
+});
 dash.draw('splitShares', (el) => { const m = rows('meta'); if (m) el.textContent = m.pipeline.world.split_household_shares.map((v) => Math.round(v * 100)).join('/'); });
 dash.draw('sensScales', (el) => {
   const m = rows('meta'); if (!m) return;

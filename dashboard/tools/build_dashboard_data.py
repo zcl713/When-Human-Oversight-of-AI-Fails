@@ -54,7 +54,7 @@ FAMILIES = {
     "S": "Security",
     "T": "Tool selection",
 }
-LOPA = {"Calculation": "C1 C2 C6".split(), "Intent": "I1 I2".split(), "Wrong tool": ["T1"]}
+PRIORITY = {"Calculation": "C1 C2 C6".split(), "Intent": "I1 I2".split(), "Wrong tool": ["T1"]}
 ERROR_TYPE = {}
 for _k in "D1 D2 D3 D4 D5 D6 D7 C5 S2 S4".split():
     ERROR_TYPE[_k] = "System execution"
@@ -221,7 +221,7 @@ def groups_of(
     err = df[df.err]
     primary = [max(ms, key=lambda m: (rpn[m], sev[m], m)) for ms in err.modes]
     names = ["all", "hi"] + [f"type:{t}" for t in ERROR_TYPES] + [f"family:{f}" for f in FAMILIES]
-    names += [f"lopa:{n}" for n in LOPA] + ["hi:" + t for t in ERROR_TYPES]
+    names += [f"priority:{n}" for n in PRIORITY] + ["hi:" + t for t in ERROR_TYPES]
     cols = []
     for g in names:
         kind, _, val = g.partition(":")
@@ -233,8 +233,8 @@ def groups_of(
             cols.append([ERROR_TYPE[p] == val for p in primary])
         elif kind == "family":
             cols.append([p[0] == val for p in primary])
-        elif kind == "lopa":
-            cols.append([any(m in LOPA[val] for m in ms) for ms in err.modes])
+        elif kind == "priority":
+            cols.append([any(m in PRIORITY[val] for m in ms) for ms in err.modes])
         else:  # hi:<type>
             cols.append(
                 [
@@ -565,7 +565,7 @@ def main(out: Path) -> None:
         "high_impact_rpn": HIGH_IMPACT_RPN,
         "families": FAMILIES,
         "error_types": ERROR_TYPES,
-        "lopa": LOPA,
+        "priority": PRIORITY,
         "draws": N_DRAWS,
         "default_k": 10,
         "capacities": CAPACITIES,
