@@ -380,43 +380,20 @@ function stages(m) {
   ];
 }
 const STAGE_GROUPS = [['Synthetic data', 'var(--c-data)'], ['Errors', 'var(--warn)'], ['Telemetry', 'var(--c-tel)'], ['QA layer and evaluation', 'var(--accent)']];
-function wrapText(text, maxChars) {
-  const lines = []; let cur = '';
-  text.split(' ').forEach((w) => { if ((cur + ' ' + w).trim().length > maxChars && cur) { lines.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); });
-  if (cur) lines.push(cur); return lines;
-}
+const GROUP_CLASS = ['g-data', 'g-err', 'g-tel', 'g-qa'];
+const GROUP_DESC = ['Builds the world the assistant works in. No real client or market data.', 'Breaks some runs in known ways and records what was broken in a hidden label.',
+  'Records each run as an instrumented agent would, then derives the fields the checks read.', 'The checks, the risk score, and the comparison with random review.'];
+const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[c]);
+/* The pipeline as HTML: one card per colour group, the stage cards inside it, so text wraps at any width. */
 dash.draw('pipeline', (el) => {
   const m = rows('meta'); if (!m) return failed('meta') ? fail(el) : null;
-  const st = stages(m), W = Math.max(300, Math.round(el.clientWidth || 900)), gx = 34, gy = 44, bh = 104, top = 30;
-  const cols = Math.max(1, Math.min(st.length, Math.floor((W + gx) / (190 + gx))));
-  const bw = Math.min(260, (W - gx * (cols - 1)) / cols), nrows = Math.ceil(st.length / cols);
-  const H = top + nrows * bh + (nrows - 1) * gy + 4;
-  el.replaceChildren();
-  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Pipeline: ' + st.map((d) => d.name).join(', then '));
-  svg.append('defs').append('marker').attr('id', 'qa-arrow').attr('viewBox', '0 0 10 10').attr('refX', 9).attr('refY', 5)
-    .attr('markerWidth', 7).attr('markerHeight', 7).attr('orient', 'auto-start-reverse')
-    .append('path').attr('d', 'M0,0 L10,5 L0,10 z').attr('fill', 'var(--muted)');
-  STAGE_GROUPS.forEach(([n, col], i) => {
-    const g = svg.append('g').attr('transform', `translate(${i * Math.min(190, W / 4)},8)`);
-    g.append('rect').attr('width', 10).attr('height', 10).attr('rx', 2).attr('fill', col);
-    g.append('text').attr('x', 15).attr('y', 10).attr('class', 'muted').text(n);
-  });
-  const pos = st.map((d, i) => ({x: (i % cols) * (bw + gx), y: top + Math.floor(i / cols) * (bh + gy)}));
-  pos.forEach((p, i) => {
-    if (i === 0) return; const q = pos[i - 1];
-    const d = p.y === q.y ? `M${q.x + bw},${q.y + bh / 2} H${p.x - 2}`
-      : `M${q.x + bw / 2},${q.y + bh} V${q.y + bh + gy / 2} H${p.x + bw / 2} V${p.y - 2}`;
-    svg.append('path').attr('d', d).attr('fill', 'none').attr('stroke', 'var(--muted)').attr('stroke-width', 1.3).attr('marker-end', 'url(#qa-arrow)');
-  });
-  const chars = Math.max(18, Math.floor((bw - 20) / 6.4));
-  st.forEach((d, i) => {
-    const g = svg.append('g').attr('transform', `translate(${pos[i].x},${pos[i].y})`);
-    g.append('rect').attr('width', bw).attr('height', bh).attr('rx', 6).attr('fill', 'var(--paper)').attr('stroke', 'var(--rule)');
-    g.append('rect').attr('width', 4).attr('height', bh).attr('rx', 2).attr('fill', STAGE_GROUPS[d.g][1]);
-    g.append('text').attr('class', 'bold').attr('x', 12).attr('y', 19).text(`${i + 1}. ${d.name}`);
-    wrapText(d.line, chars).slice(0, 3).forEach((t, j) => g.append('text').attr('x', 12).attr('y', 38 + j * 15).text(t));
-    g.append('text').attr('x', 12).attr('y', bh - 9).attr('class', 'small mono').text(d.mod);
-  });
+  const st = stages(m);
+  el.innerHTML = STAGE_GROUPS.map(([name], g) => {
+    const cards = st.map((d, i) => ({d, i})).filter((x) => x.d.g === g).map(({d, i}) =>
+      `<div class="qa-pstage"><span class="qa-pnum">${i + 1}</span><h4>${esc(d.name)}</h4><p>${esc(d.line)}</p><code>${esc(d.mod)}</code></div>`).join('');
+    return `<div class="qa-pgroup ${GROUP_CLASS[g]}"><div class="qa-pgroup-head"><h4>${esc(name)}</h4><span>${esc(GROUP_DESC[g])}</span></div><div class="qa-pstages">${cards}</div></div>` +
+      (g < STAGE_GROUPS.length - 1 ? '<div class="qa-parrow" aria-hidden="true">↓</div>' : '');
+  }).join('');
   setSummary(el, st.map((d, i) => `${i + 1}. ${d.name}: ${d.line} (${d.mod})`).join('. ') + '.');
 });
 
