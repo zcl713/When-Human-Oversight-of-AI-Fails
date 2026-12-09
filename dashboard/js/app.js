@@ -5,7 +5,7 @@ const pct = d3.format('.0%'), pct1 = d3.format('.1%'), intf = d3.format(','), n1
 const share = (c, d) => (d ? pct(c / d) : '—');
 const cnt = (v) => (Number.isInteger(v) ? intf(v) : n1(v));  /* a mean over draws: whole numbers without ".0" */
 const REPORT = 'test';
-const state = {k: null, group: 'all'};  /* k is set from meta.default_k when the data loads */
+const state = {k: null, group: 'all', con: {day: '', check: '', family: '', n: 25, sel: null}};  /* k is set from meta.default_k when the data loads */
 const rows = (id) => { const d = dash.data(id); return d.status === 'ok' ? d.data : null; };
 const failed = (id) => dash.data(id).status === 'error';
 const GROUPS = {all: 'All errors', hi: 'High-impact errors'};
@@ -64,7 +64,7 @@ function hbars(el, items, {label, ref}) {
     g.append('title').text(`${d.label}: ${d.text}`);
     g.append('text').attr('x', m.l - 10).attr('y', yy + 16).attr('text-anchor', 'end').text(d.label.length > maxc ? d.label.slice(0, maxc - 1) + '…' : d.label);
     g.append('rect').attr('x', m.l).attr('y', yy + 4).attr('width', Math.max(2, x(d.value) - m.l)).attr('height', rh - 9).attr('rx', 2).attr('fill', d.color || colorRisk);
-    g.append('text').attr('class', 'bold').attr('x', x(d.value) + 6).attr('y', yy + 16).text(pct(d.value));
+    g.append('text').attr('class', 'bold').attr('x', x(d.value) + 6).attr('y', yy + 16).text(d.end != null ? d.end : pct(d.value));
     if (rw) g.append('text').attr('class', 'small').attr('x', W).attr('y', yy + 16).attr('text-anchor', 'end').text(d.text);
   });
 }
@@ -115,6 +115,7 @@ dash.draw('prevOthers', (el) => {
   const s = rows('sensitivity'), m = rows('meta'); if (!s || !m) return;
   el.textContent = s.map((r) => r.prevalence).filter((p) => p !== pct(m.pipeline.injection.target_error_share)).join(' and ');
 });
+dash.draw('qualityDays', (el) => { const q = rows('quality'); if (q) el.textContent = q.days.length; });
 dash.draw('nIncidents', (el) => { const s = rows('snowball'); if (s) el.textContent = s.length; });
 dash.draw('monitorIncidents', (el) => { const q = rows('quality'); if (q) el.textContent = q.monitor.incident_days; });
 dash.draw('zeroModes', (el) => {
@@ -397,6 +398,172 @@ dash.draw('pipeline', (el) => {
   setSummary(el, st.map((d, i) => `${i + 1}. ${d.name}: ${d.line} (${d.mod})`).join('. ') + '.');
 });
 
+
+/* ---------- the QA layer pages ---------- */
+const familyName = (f) => (rows('meta')?.families || {})[f] || f;
+const chip = (name, extra = '') => `<span class="qa-chip ${extra}">${esc(name)}</span>`;
+const diag = () => rows('checks')?.diagnostics || [];
+const checkInfo = (name) => diag().find((d) => d.check === name) || {};
+dash.draw('generalCount', (el) => { const d = diag(); if (d.length) el.textContent = d.filter((r) => !r.fitted).length; });
+dash.draw('designKpis', (el) => {
+  const d = diag(), m = rows('meta'); if (!d.length || !m) return;
+  const tile = (l, v, s) => `<div class="qa-kpi"><div class="qa-kpi-label">${l}</div><div class="qa-kpi-value">${v}</div><div class="qa-kpi-sub">${s}</div></div>`;
+  const prim = d.filter((r) => r.role === 'primary').length, fit = d.filter((r) => r.fitted).length;
+  el.innerHTML = tile('Failure modes', m.pipeline.catalogue.modes, `${m.pipeline.catalogue.workbook_modes} from LPL's test suite, ${m.pipeline.catalogue.team_added.length} added by the team`) +
+    tile('Checks', d.length, `${prim} primary (one per mode), ${d.length - prim} supporting`) +
+    tile('General rules', d.length - fit, 'test something any correct answer must obey') +
+    tile('Fitted to our test errors', fit, 'need real data before relying on them');
+});
+dash.draw('designTable', (el) => {
+  const d = diag(), m = rows('meta'); if (!d.length || !m) return failed('checks') ? fail(el) : null;
+  el.replaceChildren();
+  Object.entries(m.families).forEach(([fam, name]) => {
+    const list = d.filter((r) => r.family === fam).sort((a, b) => (a.role === b.role ? 0 : a.role === 'primary' ? -1 : 1));
+    if (!list.length) return;
+    const head = document.createElement('tr'), th = cell(head, `${fam}: ${name}`, 'mode-head'); th.colSpan = 7; el.appendChild(head);
+    list.forEach((r) => {
+      const tr = document.createElement('tr');
+      cell(tr, r.check, 'id mono'); cell(tr, r.definition, 'wrap'); cell(tr, r.role === 'primary' ? r.mode : '—', '');
+      cell(tr, r.role, ''); cell(tr, '', '').innerHTML = r.fitted ? '<span class="qa-tag warn">Fitted to our test errors</span>' : '<span class="qa-tag">General rule</span>';
+      cell(tr, m.data_levels[r.data_level], ''); cell(tr, r.weight, 'num');
+      el.appendChild(tr);
+    });
+  });
+});
+/* Logging levels: what still runs if LPL stores less. */
+dash.draw('dataLevels', (el) => {
+  const d = diag(), m = rows('meta'); if (!d.length || !m) return;
+  const prim = (r) => r.role === 'primary', allModes = [...new Set(d.filter(prim).map((r) => r.mode))];
+  const levels = [[0, 'Operational metadata only (tool names, call status, timings)'], [2, 'Plus portfolio data and the client directory'], [3, 'Plus the conversation text (full content capture)']];
+  fillRows(el, levels, [[([, t]) => t, ''], [([L]) => d.filter((r) => r.data_level <= L).length + ' of ' + d.length, 'num'],
+    [([L]) => new Set(d.filter((r) => r.data_level <= L && prim(r)).map((r) => r.mode)).size + ' of ' + allModes.length, 'num'],
+    [([L]) => {
+      const cov = new Set(d.filter((r) => r.data_level <= L && prim(r)).map((r) => r.mode)), lost = allModes.filter((x) => !cov.has(x));
+      if (!lost.length) return 'Nothing';
+      const byFam = {}; lost.forEach((x) => { byFam[x[0]] = (byFam[x[0]] || 0) + 1; });
+      return Object.entries(byFam).map(([f, n]) => `${familyName(f).toLowerCase()} ${n} of ${allModes.filter((x) => x[0] === f).length}`).join(', ');
+    }, 'wrap']]);
+});
+dash.draw('spanTree', (el) => {
+  const ex = rows('example'); if (!ex) return failed('example') ? fail(el) : null;
+  el.innerHTML = '<ul class="qa-spans">' + ex.spans.map((sp) => `<li class="${sp.parent ? 'child' : 'root'}"><details><summary><span class="mono">${esc(sp.name)}</span><span class="qa-span-meta">${sp.ok ? '' : '<span class="qa-tag warn">error</span> '}${sp.ms} ms · ${sp.attributes.length} attributes</span></summary>` +
+    `<table class="qa-attrs"><tbody>${sp.attributes.map((a) => `<tr><td class="mono">${esc(a.key)}</td><td>${esc(a.value)}</td></tr>`).join('')}</tbody></table></details></li>`).join('') + '</ul>' +
+    '<p class="qa-note">Open a span to see its attributes. Long values are shortened.</p>';
+});
+dash.draw('fieldTable', (el) => {
+  const ex = rows('example'); if (!ex) return failed('example') ? fail(el) : null;
+  const src = {agent_trace: 'Agent', external: 'External system', derived: 'Derived by QA layer'};
+  let last = ''; el.replaceChildren();
+  ex.fields.forEach((f) => {
+    if (f.group !== last) { const h = document.createElement('tr'), th = cell(h, f.group, 'mode-head'); th.colSpan = 4; el.appendChild(h); last = f.group; }
+    const tr = document.createElement('tr'); cell(tr, '', ''); cell(tr, f.name, 'id mono'); cell(tr, src[f.source] || f.source, ''); cell(tr, f.value, 'wrap mono small'); el.appendChild(tr);
+  });
+});
+const accName = (t) => ({taxable: 'Taxable brokerage', ira: 'IRA', trust: 'Trust', '401k_held_away': 'Held-away 401(k)'})[t] || t;
+dash.draw('exampleQA', (el) => {
+  const ex = rows('example'); if (!ex) return failed('example') ? fail(el) : null;
+  const missing = ex.accounts_in_crm.filter((a) => !ex.accounts_in_feed.includes(a));
+  el.innerHTML = `<div class="qa-ex">
+    <div class="qa-ex-col"><p class="qa-ex-label">Advisor's question</p><blockquote>${esc(ex.prompt)}</blockquote>
+      <p class="qa-ex-label">Assistant's answer</p><blockquote>${esc(ex.answer)}</blockquote></div>
+    <div class="qa-ex-col"><p class="qa-ex-label">Accounts</p><table class="qa-mini"><thead><tr><th>Account</th><th>In CRM</th><th>In data feed</th></tr></thead><tbody>${ex.accounts_in_crm.map((a) => `<tr><td>${accName(a)}</td><td>Yes</td><td>${ex.accounts_in_feed.includes(a) ? 'Yes' : '<b class="warn">No</b>'}</td></tr>`).join('')}</tbody></table>
+      <p class="qa-ex-label">What the QA layer concluded</p>
+      <p>${missing.length ? `The ${missing.map(accName).join(', ')} is on record but missing from the feed, and the answer does not mention it. ` : ''}Checks fired:</p>
+      <p>${ex.fired.map((c) => chip(c, checkInfo(c).role === 'primary' ? 'strong' : '')).join(' ')}</p>
+      <p>Risk score <b class="mono">${ex.score}</b> · ${ex.day} ${ex.time}</p></div></div>`;
+});
+dash.draw('exampleGen', (el) => {
+  const ex = rows('example'); if (!ex) return failed('example') ? fail(el) : null;
+  const h = ex.household, l = ex.label;
+  el.innerHTML = `<div class="qa-ex">
+    <div class="qa-ex-col"><p class="qa-ex-label">Synthetic household</p>
+      <dl class="qa-kv"><dt>Household</dt><dd class="mono">${esc(h.id)}</dd><dt>Advisor</dt><dd class="mono">${esc(h.advisor)}</dd><dt>Client age</dt><dd>${h.age}</dd><dt>Total value</dt><dd>${d3.format('$,.0f')(h.total_value)}</dd></dl>
+      <table class="qa-mini"><thead><tr><th>Account</th><th>In CRM</th><th>Held away</th></tr></thead><tbody>${h.accounts.map((a) => `<tr><td>${accName(a.type)}</td><td>${a.in_crm ? 'Yes' : 'No'}</td><td>${a.held_away ? 'Yes' : 'No'}</td></tr>`).join('')}</tbody></table>
+      <p class="qa-note">Sampled from the Federal Reserve's 2025 Survey of Consumer Finances, then turned into accounts and holdings.</p></div>
+    <div class="qa-ex-col"><p class="qa-ex-label">Question generated for ${ex.day}, ${ex.time}</p><blockquote>${esc(ex.prompt)}</blockquote>
+      <p class="qa-ex-label">Hidden label (never seen by the QA layer)</p>
+      <dl class="qa-kv"><dt>Error injected</dt><dd>${l.error_present ? 'Yes' : 'No'}</dd><dt>Failure mode</dt><dd>${l.modes.join(', ')} · ${esc((rows('register') || []).find((r) => r.id === l.modes[0])?.test || '')}</dd>
+        <dt>Took effect</dt><dd>${Object.values(l.effective).every(Boolean) ? 'Yes' : 'No'}</dd><dt>Severity (placeholder)</dt><dd>${l.severity}</dd></dl>
+      <p class="qa-note">The injector reran the correct agent with the fault switched on: the data feed dropped one of the client's accounts, and the agent answered from what it was given.</p></div></div>`;
+});
+
+/* ---------- the prototype console ---------- */
+const con = () => rows('console');
+const queueN = (c) => Math.round(c.meta.runs * state.k / 100);
+function conFiltered(c) {
+  const f = state.con;
+  return c.runs.filter((r) => (!f.day || r.day === f.day) && (!f.check || r.fired.includes(f.check)) && (!f.family || r.fired.some((x) => checkInfo(x).family === f.family)));
+}
+dash.draw('conPeriod', (el) => { const c = con(); if (c) el.textContent = `${c.meta.days.length} days and ${intf(c.meta.runs)} runs`; });
+dash.draw('conKpis', (el) => {
+  const c = con(), q = rows('quality'); if (!c || !q || state.k == null) return failed('console') ? fail(el) : null;
+  const alerts = q.days.filter((d) => d.split === c.meta.split && d.alert).length;
+  const k = (l, v, s, cls = '') => `<div class="qa-con-kpi ${cls}"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  el.innerHTML = k('Runs', intf(c.meta.runs), `${c.meta.days.length} days`) + k('Flagged runs', intf(c.meta.flagged), `${pct1(c.meta.flagged / c.meta.runs)} of runs, at least one check fired`) +
+    k('Review queue', intf(queueN(c)), `top ${state.k}% by risk score`, 'accent') + k('Alert days', alerts, `of ${c.meta.days.length}, flagged share above the limit`, alerts ? 'warn' : '');
+});
+dash.draw('conTrend', (el) => {
+  const c = con(), q = rows('quality'); if (!c || !q) return failed('quality') ? fail(el) : null;
+  legend(el, [['Share of the day’s runs flagged', colorRisk, 'line'], ['Alert limit', colorWarn, 'dash'], ['Alert day', colorWarn, 'dot']]);
+  const days = q.days.filter((d) => d.split === c.meta.split).map((d) => ({...d, t: parse(d.day)}));
+  const H = 280, m = {l: 58, r: 14, t: 16, b: 36}, {svg, W} = chartBox(el, H, 'Daily share of runs flagged in the console period');
+  const x = d3.scaleTime(d3.extent(days, (d) => d.t), [m.l, W - m.r]), y = d3.scaleLinear([0, Math.max(q.limit, d3.max(days, (d) => d.flag_share)) * 1.15], [H - m.b, m.t]).nice();
+  gridY(svg, y, W, m, 5);
+  svg.append('g').attr('class', 'ax').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(W / 120))).tickSize(4));
+  svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(q.limit)).attr('y2', y(q.limit)).attr('stroke', colorWarn).attr('stroke-dasharray', '6 4').attr('stroke-width', 1.5);
+  svg.append('text').attr('class', 'small').attr('x', m.l + 6).attr('y', y(q.limit) - 6).attr('fill', colorWarn).text(`Alert limit ${pct1(q.limit)}`);
+  svg.append('path').attr('fill', 'none').attr('stroke', colorRisk).attr('stroke-width', 1.8).attr('d', d3.line().x((d) => x(d.t)).y((d) => y(d.flag_share))(days));
+  days.forEach((d) => { const cc = svg.append('circle').attr('cx', x(d.t)).attr('cy', y(d.flag_share)).attr('r', d.alert ? 5.5 : 3).attr('fill', d.alert ? colorWarn : colorRisk).attr('stroke', '#fff').style('cursor', 'pointer');
+    cc.append('title').text(`${d.day}: ${pct1(d.flag_share)} flagged (${d.flagged} of ${d.runs})${d.alert ? ' — alert' : ''}. Click to filter.`);
+    cc.on('click', () => { state.con.day = d.day; state.con.n = 25; state.con.sel = null; dash.refresh(); }); });
+  setSummary(el, `${days.filter((d) => d.alert).length} alert days; limit ${pct1(q.limit)}.`);
+});
+dash.draw('conTop', (el) => {
+  const c = con(); if (!c) return failed('console') ? fail(el) : null;
+  const top = Object.entries(c.meta.fires).slice(0, 12), mx = top.length ? top[0][1] : 1;
+  hbars(el, top.map(([k, n]) => ({label: k, value: n / mx, end: intf(n), text: `${checkInfo(k).role === 'primary' ? 'mode ' + checkInfo(k).mode : 'supporting'} · ${pct1(n / c.meta.runs)} of runs`, color: checkInfo(k).role === 'primary' ? colorRisk : colorRand})),
+    {label: 'Runs flagged by each check'});
+  setSummary(el, top.map(([k, n]) => `${k} ${n}`).join(', '));
+});
+dash.draw('conFilters', (el) => {
+  const c = con(), m = rows('meta'); if (!c || !m) return;
+  if (!el.dataset.built) {
+    const days = c.meta.days.map((d) => d.day), checks = Object.keys(c.meta.fires).sort(), fams = Object.keys(m.families).filter((f) => diag().some((d) => d.family === f));
+    const sel = (key, label, opts) => `<label class="qa-inline">${label} <select data-con="${key}"><option value="">All</option>${opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select></label>`;
+    el.innerHTML = sel('day', 'Day', days.map((d) => [d, d])) + sel('family', 'Family', fams.map((f) => [f, `${f}: ${m.families[f]}`])) + sel('check', 'Check', checks.map((k) => [k, k])) +
+      '<button type="button" class="qa-btn" data-con-reset>Clear</button>';
+    el.querySelectorAll('select[data-con]').forEach((s) => s.addEventListener('change', () => { state.con[s.dataset.con] = s.value; state.con.n = 25; state.con.sel = null; dash.refresh(); }));
+    el.querySelector('[data-con-reset]').addEventListener('click', () => { Object.assign(state.con, {day: '', check: '', family: '', n: 25, sel: null}); dash.refresh(); });
+    el.dataset.built = '1';
+  }
+  el.querySelectorAll('select[data-con]').forEach((s) => { s.value = state.con[s.dataset.con]; });
+});
+dash.draw('conTable', (el) => {
+  const c = con(); if (!c || state.k == null) return failed('console') ? fail(el) : null;
+  const rank = new Map(c.runs.map((r, i) => [r.run, i])), qn = queueN(c), list = conFiltered(c);
+  if (!state.con.sel || !list.some((r) => r.run === state.con.sel)) state.con.sel = list[0]?.run || null;
+  el.innerHTML = list.slice(0, state.con.n).map((r) => `<tr data-run="${r.run}" class="${r.run === state.con.sel ? 'is-sel' : ''}" tabindex="0">
+    <td class="mono">${r.day}</td><td class="mono">${r.time}</td><td class="mono">${r.run.slice(0, 8)}</td><td class="q">${esc(r.prompt)}</td>
+    <td class="num mono"><b>${r.score}</b></td><td>${r.fired.map((x) => chip(x, checkInfo(x).role === 'primary' ? 'strong' : '')).join(' ')}</td>
+    <td>${rank.get(r.run) < qn ? '<span class="qa-tag accent">In queue</span>' : ''}</td></tr>`).join('') ||
+    '<tr><td colspan="7" class="qa-empty">No flagged runs match these filters.</td></tr>';
+  el.querySelectorAll('tr[data-run]').forEach((tr) => { const go = () => { state.con.sel = tr.dataset.run; dash.refresh(); document.querySelector('[data-draw="conDetail"]')?.scrollIntoView({behavior: 'smooth', block: 'nearest'}); };
+    tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); });
+});
+dash.draw('conMore', (el) => {
+  const c = con(); if (!c) return; const n = conFiltered(c).length, shown = Math.min(n, state.con.n);
+  el.innerHTML = `<span>Showing ${shown} of ${n} flagged runs</span>` + (shown < n ? '<button type="button" class="qa-btn" data-more>Show 25 more</button>' : '');
+  el.querySelector('[data-more]')?.addEventListener('click', () => { state.con.n += 25; dash.refresh(); });
+});
+dash.draw('conDetail', (el) => {
+  const c = con(); if (!c) return; const r = c.runs.find((x) => x.run === state.con.sel);
+  if (!r) { el.innerHTML = '<p class="qa-desc">Select a run above to open it.</p>'; return; }
+  el.innerHTML = `<div class="qa-cardhead"><div><h3>Run ${r.run.slice(0, 8)}</h3><p class="qa-desc mono">${r.day} ${r.time} · household ${esc(r.household)} · risk score ${r.score}</p></div></div>
+    <div class="qa-ex"><div class="qa-ex-col"><p class="qa-ex-label">Advisor's question</p><blockquote>${esc(r.prompt)}</blockquote><p class="qa-ex-label">Assistant's answer</p><blockquote>${esc(r.answer)}</blockquote></div>
+    <div class="qa-ex-col"><p class="qa-ex-label">Checks fired</p><table class="qa-mini"><thead><tr><th>Check</th><th>Mode</th><th class="num">Weight</th></tr></thead><tbody>${r.fired.map((x) => { const i = checkInfo(x); return `<tr><td class="mono">${esc(x)}</td><td>${i.role === 'primary' ? i.mode : 'supporting'}</td><td class="num">${i.weight ?? ''}</td></tr>`; }).join('')}</tbody></table>
+    <p class="qa-ex-label">Tool calls</p><ol class="qa-tools">${r.tools.map((t) => `<li><span class="mono">${esc(t.name)}</span> <span class="qa-span-meta">${t.ms} ms${t.ok ? '' : ` · <span class="qa-tag warn">${esc(t.error || 'error')}</span>`}</span></li>`).join('')}</ol></div></div>`;
+});
+
 /* ---------- sidebar navigation and selectors ---------- */
 function openTab(name, link) {
   let found = false;
@@ -407,8 +574,8 @@ function openTab(name, link) {
   if (link) dash.setLink(name); else dash.refresh();
 }
 document.querySelectorAll('.qa-nav-item').forEach((t) => t.addEventListener('click', () => openTab(t.dataset.tab, true)));
-document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => openTab(b.dataset.goto, true)));
-document.querySelectorAll('select[data-k]').forEach((s) => s.addEventListener('change', () => { state.k = +s.value; dash.refresh(); }));
+document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => { openTab(b.dataset.goto, true); if (b.dataset.anchor) requestAnimationFrame(() => document.getElementById(b.dataset.anchor)?.scrollIntoView()); }));
+document.querySelectorAll('select[data-k]').forEach((s) => s.addEventListener('change', () => { state.k = +s.value; document.querySelectorAll('select[data-k]').forEach((o) => { o.value = s.value; }); dash.refresh(); }));
 document.querySelectorAll('select[data-group]').forEach((s) => s.addEventListener('change', () => { state.group = s.value; dash.refresh(); }));
 if (location.hash.slice(1)) openTab(location.hash.slice(1), false);
 window.addEventListener('hashchange', () => openTab(location.hash.slice(1), false));

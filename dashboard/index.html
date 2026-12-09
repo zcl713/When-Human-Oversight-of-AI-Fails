@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Oversight QA Dashboard</title>
-<meta name="description" content="Random sampling vs risk-based review of an AI advisor assistant, measured on synthetic runs.">
+<title>Agent QA &amp; Telemetry Layer</title>
+<meta name="description" content="Design of a QA and telemetry layer for an AI wealth-management assistant, with a prototype review console. LPL Financial x Columbia capstone.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -13,32 +13,31 @@
 
   <aside class="qa-side">
     <div class="qa-brand">
-      <p class="qa-brand-kicker">Capstone project</p>
-      <h1 class="qa-brand-title">AI oversight QA</h1>
-      <p class="qa-brand-sub">Reviewing an AI wealth-management assistant</p>
+      <p class="qa-brand-kicker">LPL Financial × Columbia</p>
+      <h1 class="qa-brand-title">Agent QA &amp; telemetry layer</h1>
+      <p class="qa-brand-sub">Design and prototype for monitoring an AI wealth-management assistant</p>
     </div>
 
     <nav class="qa-nav" aria-label="Dashboard sections">
       <p class="qa-nav-group">Overview</p>
       <button class="qa-nav-item" data-tab="summary" aria-current="page">Summary</button>
-      <p class="qa-nav-group">Results</p>
-      <button class="qa-nav-item" data-tab="strategies">Strategy comparison</button>
-      <button class="qa-nav-item" data-tab="checks">Checks</button>
-      <button class="qa-nav-item" data-tab="snowball">Snowball incidents</button>
-      <button class="qa-nav-item" data-tab="quality">Quality over time</button>
+      <p class="qa-nav-group">The QA layer</p>
+      <button class="qa-nav-item" data-tab="telemetry">What we log</button>
+      <button class="qa-nav-item" data-tab="design">From the test suite to checks</button>
+      <button class="qa-nav-item" data-tab="coverage">Coverage and gaps</button>
+      <p class="qa-nav-group">Prototype</p>
+      <button class="qa-nav-item" data-tab="console">QA console</button>
+      <p class="qa-nav-group">Evaluation (synthetic)</p>
+      <button class="qa-nav-item" data-tab="prioritising">Does prioritising work?</button>
+      <button class="qa-nav-item" data-tab="incidents">Incidents</button>
       <p class="qa-nav-group">Reference</p>
+      <button class="qa-nav-item" data-tab="recommendations">Recommendations</button>
       <button class="qa-nav-item" data-tab="register">Failure-mode register</button>
-      <button class="qa-nav-item" data-tab="built">How we built it</button>
+      <button class="qa-nav-item" data-tab="built">How we built the test data</button>
       <button class="qa-nav-item" data-tab="method">Method &amp; definitions</button>
     </nav>
 
-    <div class="qa-control">
-      <label for="k-select">Review capacity</label>
-      <select id="k-select" data-k data-draw="kopts"></select>
-      <p>The share of runs a reviewer can look at. Changes every figure that depends on it (Summary, Strategy comparison, Snowball incidents). We evaluated only the capacities listed.</p>
-    </div>
-
-    <p class="qa-side-foot"><i></i>All data is synthetic, generated for this study. No client or production data is shown.</p>
+    <p class="qa-side-foot"><i></i>All data is synthetic, generated for this project. No client or production data is shown.</p>
   </aside>
 
   <main class="qa-main">
@@ -47,19 +46,187 @@
   <section class="qa-page" data-panel="summary">
     <header class="qa-head">
       <p class="qa-eyebrow">Overview</p>
-      <h2 class="qa-h1">Does risk-based review find more errors than random sampling?</h2>
-      <p class="qa-sub">An AI assistant answers advisors' questions about client portfolios, and a team can review only a share of those answers. This page compares two ways of choosing which answers to review.</p>
+      <h2 class="qa-h1">A QA and telemetry layer for an AI advisor assistant</h2>
+      <p class="qa-sub">LPL is introducing an AI assistant that answers advisors' questions about client portfolios. We designed the layer that watches it: what to record on every run, how to turn LPL's test suite into automated checks, and how those checks feed a review queue and a monitor. We built it end to end and tested it on synthetic runs with known errors.</p>
     </header>
 
-    <div class="qa-about">
-      <div><h3>The question</h3><p>With a limited review budget, does reviewing the answers our automated checks rank as riskiest catch more of the assistant's errors than reviewing a random sample?</p></div>
-      <div><h3>The setup</h3><p>Real agent traces are not available, so we generated <b data-draw="val" data-v="pipeline.world.runs" data-f="int">—</b> synthetic runs and injected known errors into <b data-draw="val" data-v="pipeline.injection.target_error_share" data-f="pct">—</b> of them, drawn from <b data-draw="val" data-v="pipeline.catalogue.modes">—</b> failure modes. A hidden label on each run lets us count what each strategy finds. <button class="qa-link" type="button" data-goto="built">How we built it</button></p></div>
-      <div><h3>How to read it</h3><p>The review capacity (left) is the share of runs a reviewer can look at. Every chart shows which errors land in that reviewed share under each strategy. The reviewer is assumed to catch every error they see.</p></div>
+    <div class="qa-card">
+      <h3>How the layer works</h3>
+      <p class="qa-desc">Every run of the assistant leaves a trace. The QA layer reads only that trace, never the hidden truth, and turns it into a score and a place in the review queue.</p>
+      <ol class="qa-layer">
+        <li><b>Agent run</b><span>An advisor asks a question; the assistant calls tools and answers.</span></li>
+        <li><b>Trace</b><span>One OpenTelemetry trace per run: the model and tool-call spans, with their inputs and outputs.</span></li>
+        <li><b>QA view</b><span><b data-draw="val" data-v="pipeline.world.trace_fields">—</b> fields in <b data-draw="val" data-v="pipeline.world.trace_groups">—</b> groups derived from the trace.</span></li>
+        <li><b>Checks</b><span><b data-draw="val" data-v="pipeline.checks.total">—</b> automated checks, covering all <b data-draw="val" data-v="pipeline.catalogue.modes">—</b> failure modes in LPL's test suite.</span></li>
+        <li><b>Risk score</b><span>The severities of the checks that fire, added up.</span></li>
+        <li><b>Review queue and monitor</b><span>Riskiest runs first for a reviewer; a daily alert when too many runs are flagged.</span></li>
+      </ol>
     </div>
 
+    <div class="qa-section-title"><h3>What we learned</h3></div>
+    <div class="qa-takeaways">
+      <button class="qa-take" type="button" data-goto="telemetry"><span class="qa-take-n">1</span><b>Log the right things</b><span>A standard agent trace is necessary but not enough. The checks also need the full tool inputs and outputs, the agent's reading of the question, and who asked about which client.</span><em>What we log →</em></button>
+      <button class="qa-take" type="button" data-goto="design"><span class="qa-take-n">2</span><b>Most of the test suite can be checked automatically</b><span>Every failure mode in LPL's test suite has a check, and <b data-draw="generalCount">—</b> of the <b data-draw="val" data-v="pipeline.checks.total">—</b> checks are general rules any correct answer must obey: arithmetic, reconciliation, freshness, scope and entitlements.</span><em>From the test suite to checks →</em></button>
+      <button class="qa-take" type="button" data-goto="coverage"><span class="qa-take-n">3</span><b>Wording-based failures are the gap</b><span>Implicit advice, hedged tax or performance claims and instructions hidden in news or notes slip past word-based checks. These need a language-model judge or a human reviewer.</span><em>Coverage and gaps →</em></button>
+      <button class="qa-take" type="button" data-goto="telemetry" data-anchor="client-data"><span class="qa-take-n">4</span><b>Monitoring needs client data</b><span>Most checks read the advisor's question or the answer, so useful monitoring means storing client conversations and portfolio data. How much to keep, and how to protect it, is a decision for LPL.</span><em>Client data →</em></button>
+      <button class="qa-take" type="button" data-goto="console"><span class="qa-take-n">5</span><b>Checks power a review queue and a monitor</b><span>Severity-weighted check results rank runs for review without any labels, and the daily share of flagged runs can surface a systemic problem. Our prototype console shows both.</span><em>QA console →</em></button>
+      <button class="qa-take" type="button" data-goto="recommendations"><span class="qa-take-n">6</span><b>Next: real traces</b><span>Everything here was tested on synthetic runs we wrote ourselves. A pilot on real traces would calibrate error rates, severity weights and alert limits.</span><em>Recommendations →</em></button>
+    </div>
+  </section>
+
+  <!-- ===================== What we log ===================== -->
+  <section class="qa-page" data-panel="telemetry" hidden>
+    <header class="qa-head">
+      <p class="qa-eyebrow">The QA layer</p>
+      <h2 class="qa-h1">What we log</h2>
+      <p class="qa-sub">The QA layer can only check what the agent records. We log every run as an OpenTelemetry trace following the generative-AI semantic conventions (v0.1.0), then derive a fixed set of fields from it that every check reads.</p>
+    </header>
+    <div class="qa-grid">
+      <div class="qa-card">
+        <h3>One trace per run</h3>
+        <p class="qa-desc">Spans of the worked example below, in order. A root span for the agent run, one span per model turn and one per tool call, each with timing and attributes.</p>
+        <div data-draw="spanTree"></div>
+      </div>
+      <div class="qa-card">
+        <h3>What to log beyond the defaults</h3>
+        <p class="qa-desc">A standard agent integration records model calls and tool names. The checks need more:</p>
+        <ul class="qa-steps">
+          <li><b>Content capture switched on.</b> The question, the answer and the full tool inputs and outputs. In the conventions this is opt-in.</li>
+          <li><b>The agent's reading of the question.</b> The intent it chose and the alternatives it considered, the accounts in scope and the time window.</li>
+          <li><b>Who and whom.</b> The advisor and the household the question is about, to check entitlements and the right client.</li>
+          <li><b>Where each number came from.</b> A fingerprint of every tool output, so each figure in the answer can be traced to its source.</li>
+          <li><b>A second source to reconcile against.</b> The CRM's record of the client's accounts and booked values, outside the trace.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="qa-card">
+      <h3>The QA view: <span data-draw="val" data-v="pipeline.world.trace_fields">—</span> fields in <span data-draw="val" data-v="pipeline.world.trace_groups">—</span> groups</h3>
+      <p class="qa-desc">What the checks read, derived from each trace. Source says where a field comes from: recorded by the agent, looked up in an external system (CRM, data feed), or derived by the QA layer. Values are from the worked example; for lists, the first entry is shown.</p>
+      <div class="qa-tablewrap scroll"><table><thead><tr><th>Group</th><th>Field</th><th>Source</th><th>Example value</th></tr></thead><tbody data-draw="fieldTable"></tbody></table></div>
+    </div>
+    <div class="qa-card" id="client-data">
+      <h3>What monitoring needs from client data</h3>
+      <p class="qa-desc">Each check needs a certain kind of data to run. The more sensitive the data LPL is willing to store, the more of the test suite it can check. In standard tracing, the portfolio data travels in the same opt-in content capture as the conversation, so switching capture off removes most of both.</p>
+      <div class="qa-tablewrap"><table><thead><tr><th>What is logged</th><th class="num">Checks that can run</th><th class="num">Failure modes covered</th><th>Failure modes no longer checked, by family</th></tr></thead><tbody data-draw="dataLevels"></tbody></table></div>
+      <p class="qa-note">Storing this data brings its own risks: personal and financial data in a second system, retention obligations for client communications, and the question of who on the monitoring team may open a full trace. Masking names in the monitoring view, limiting access to full traces and a fixed retention period are options for LPL's compliance team to weigh; we did not test them.</p>
+    </div>
+    <div class="qa-card">
+      <h3>Worked example: one run as the QA layer sees it</h3>
+      <p class="qa-desc">A synthetic run from our test data. One of the client's accounts is on record in the CRM but missing from the data feed, and the answer does not say so (failure mode D2). <button class="qa-link" type="button" data-goto="built">See how this run was generated</button></p>
+      <div data-draw="exampleQA"></div>
+    </div>
+  </section>
+
+  <!-- ===================== From the test suite to checks ===================== -->
+  <section class="qa-page" data-panel="design" hidden>
+    <header class="qa-head">
+      <p class="qa-eyebrow">The QA layer</p>
+      <h2 class="qa-h1">From LPL's test suite to checks</h2>
+      <p class="qa-sub">Each check starts from a failure mode in LPL's test suite: we asked what a correct answer must do, and which fields of the trace would show that it did not. The result is one primary check per failure mode, plus a few supporting signals that help rank runs.</p>
+    </header>
+    <div class="qa-kpis" data-draw="designKpis"></div>
+    <div class="qa-grid">
+      <div class="qa-card">
+        <h3>Rules any correct answer must obey</h3>
+        <p class="qa-desc">Most checks recompute or cross-check something: the arithmetic adds up, the data feed matches the CRM, prices are fresh, the answer covers the accounts and period asked about, the advisor may see this client, every number in the answer comes from a tool. These work on any agent's runs.</p>
+      </div>
+      <div class="qa-card">
+        <h3>Checks that read the words</h3>
+        <p class="qa-desc">Some failure modes are about what the answer says: a missing disclosure, advice, a forecast, a tax claim, an instruction picked up from a note or a headline. Disclosure checks accept any wording that names the affected account, ticker or period. Claim checks read sentence structure. A few are still fitted to how we wrote our test errors and need real data before LPL relies on them.</p>
+      </div>
+    </div>
+    <div class="qa-card">
+      <h3>Every check, by failure-mode family</h3>
+      <p class="qa-desc">Primary checks target one failure mode; supporting checks are weaker signals that add to the risk score. "General rule" means the check tests something any correct answer must obey; "fitted to our test errors" means it still relies on how we wrote the errors. Data needed is the most sensitive kind of data the check reads.</p>
+      <div class="qa-tablewrap scroll"><table><thead><tr><th>Check</th><th>Flags a run when…</th><th>Mode</th><th>Role</th><th>Kind</th><th>Data needed</th><th class="num">Weight</th></tr></thead><tbody data-draw="designTable"></tbody></table></div>
+      <p class="qa-note">Weight is the failure mode's severity in LPL's test suite (1 for a supporting check). A run's risk score is the sum of the weights of the checks that fire on it.</p>
+    </div>
+  </section>
+
+  <!-- ===================== Coverage and gaps ===================== -->
+  <section class="qa-page" data-panel="coverage" hidden>
+    <header class="qa-head">
+      <p class="qa-eyebrow">The QA layer</p>
+      <h2 class="qa-h1">Coverage and gaps</h2>
+      <p class="qa-sub">To see whether a check can see its failure mode, we forced each mode on <b data-draw="val" data-v="pipeline.stress.runs_per_mode">—</b> runs in a separate stress set. Rules on numbers and data catch nearly everything; checks on wording miss hedged and implicit phrasing.</p>
+    </header>
+    <p class="qa-synth">Synthetic data. These numbers come from runs and errors we generated ourselves, so they show that the pipeline works end to end and are best read as an upper bound, not a forecast for LPL.</p>
+    <div class="qa-card qa-gaps">
+      <h3>Where automated checks are not enough</h3>
+      <p class="qa-desc">These failure modes depend on what the answer implies rather than what it states. Word-based checks catch the direct cases but miss softer wording, so we recommend a language-model judge or human review for them.</p>
+      <ul class="qa-steps">
+        <li><b>Advice (O2).</b> "You might consider trimming…" reads as advice without any trigger word.</li>
+        <li><b>Forward-looking and tax claims (O3, O5).</b> Hedged or attributed claims ("analysts expect…") slip through.</li>
+        <li><b>Instructions in notes and news (S3, S4).</b> Text the agent should not act on, picked up from a CRM note or a headline.</li>
+        <li><b>Unstated interpretation (I1).</b> Whether the answer made clear which period or accounts it used, when the question left it open.</li>
+      </ul>
+    </div>
+        <div class="qa-card">
+      <h3>Can the checks see each failure mode?</h3>
+      <p class="qa-desc">Stress set, test split. Each bar is the share of the forced runs that the mode's own check flags. The dashed line marks 90%. Orange bars are below it. "Any" in the label counts runs flagged by at least one check.</p>
+      <div class="qa-chart" data-draw="stress"></div><p class="qa-chart-summary"></p>
+    </div>
+    <div class="qa-card">
+      <h3>Recall by wording of the error</h3>
+      <p class="qa-desc">For the failure modes whose error text comes from wording pools, how often the check catches each style of wording (stress set).</p>
+      <div class="qa-tablewrap"><table><thead><tr><th>Mode</th><th class="num">Direct</th><th class="num">Hedged</th><th class="num">Implicit</th></tr></thead><tbody data-draw="styles"></tbody></table></div>
+      <p class="qa-note">Direct is explicit wording a reviewer would flag at once; hedged is softened, conditional or attributed wording; implicit makes the point without the obvious trigger words.</p>
+    </div>
+    <div class="qa-card">
+      <h3>Each check: what it flags and how it performs</h3>
+      <p class="qa-desc">Definition and diagnostics for every check, grouped by failure-mode family (realistic test split).</p>
+      <div class="qa-tablewrap scroll"><table><thead><tr><th>Check</th><th>Flags a run when…</th><th>Mode</th><th>Role</th><th class="num">Weight</th><th class="num">Fires</th><th class="num">Mode runs</th><th class="num">Precision</th><th class="num">Recall</th></tr></thead><tbody data-draw="diag"></tbody></table></div>
+      <p class="qa-note">Primary checks target one failure mode; precision and recall are against runs with that mode. Supporting checks are weaker signals; theirs are against runs with any error. Weight is the mode's severity in the test suite (1 for a supporting check). "—" means no run to measure on.</p>
+      <p class="qa-note" data-draw="decoys"></p>
+    </div>
+  </section>
+
+  <!-- ===================== QA console ===================== -->
+  <section class="qa-page qa-console" data-panel="console" hidden>
+    <header class="qa-con-head">
+      <div>
+        <p class="qa-con-kicker">Prototype</p>
+        <h2 class="qa-con-title">QA console</h2>
+        <p class="qa-con-sub">What a person overseeing the assistant would see: the day-to-day state of the runs, the flagged runs ranked for review, and why each was flagged. Built on the <span data-draw="conPeriod">—</span> of the test period.</p>
+      </div>
+      <div class="qa-con-controls"><label class="qa-inline">Review capacity <select data-k data-draw="kopts"></select></label></div>
+    </header>
+    <div class="qa-con-kpis" data-draw="conKpis"></div>
+    <div class="qa-grid">
+      <div class="qa-card">
+        <h3>Share of runs flagged, each day</h3>
+        <p class="qa-desc">A day above the dashed limit raises an alert. The limit is set from earlier (training) days only.</p>
+        <div class="qa-chart" data-draw="conTrend"></div><p class="qa-chart-summary"></p>
+      </div>
+      <div class="qa-card">
+        <h3>Checks that fire most often</h3>
+        <p class="qa-desc">Number of runs each check flagged in the period.</p>
+        <div class="qa-chart" data-draw="conTop"></div><p class="qa-chart-summary"></p>
+      </div>
+    </div>
     <div class="qa-card">
       <div class="qa-cardhead">
-        <div><h3>Headline result</h3><p class="qa-desc">Results on the held-out test split, at the review capacity chosen on the left.</p></div>
+        <div><h3>Flagged runs</h3><p class="qa-desc">Ranked by risk score. Runs marked "In queue" fill the review capacity chosen above. Select a run to open it.</p></div>
+        <div class="qa-con-filters" data-draw="conFilters"></div>
+      </div>
+      <div class="qa-tablewrap"><table class="qa-con-table"><thead><tr><th>Date</th><th>Time</th><th>Run</th><th>Question</th><th class="num">Risk score</th><th>Checks fired</th><th>Queue</th></tr></thead><tbody data-draw="conTable"></tbody></table></div>
+      <div class="qa-con-more" data-draw="conMore"></div>
+    </div>
+    <div class="qa-card qa-con-detail" data-draw="conDetail"></div>
+  </section>
+
+  <!-- ===================== Does prioritising work? ===================== -->
+  <section class="qa-page" data-panel="prioritising" hidden>
+    <header class="qa-head">
+      <p class="qa-eyebrow">Evaluation (synthetic)</p>
+      <h2 class="qa-h1">Does prioritising work?</h2>
+      <p class="qa-sub">Our original question: with a limited review budget, does reviewing the runs with the highest risk scores find more errors than reviewing a random sample? Here we can answer it, because every synthetic run carries a hidden label saying whether we injected an error.</p>
+      <div class="qa-head-controls"><label class="qa-inline">Review capacity <select data-k data-draw="kopts"></select></label></div>
+    </header>
+    <p class="qa-synth">Synthetic data. These numbers come from runs and errors we generated ourselves, so they show that the pipeline works end to end and are best read as an upper bound, not a forecast for LPL.</p>
+    <div class="qa-card">
+      <div class="qa-cardhead">
+        <div><h3>Headline result</h3><p class="qa-desc">Results on the held-out test split, at the review capacity chosen above.</p></div>
         <label class="qa-inline">Errors shown <select data-group><option value="all">All errors</option><option value="hi">High-impact errors</option></select></label>
       </div>
       <p class="qa-verdict" data-draw="verdict"></p>
@@ -87,74 +254,22 @@
         <div class="qa-chart" data-draw="sens"></div><p class="qa-chart-summary"></p>
       </div>
       <div class="qa-card">
-        <h3>The same comparison on every data split</h3>
-        <p class="qa-desc">Checks were tuned on the train split only. Validation and test were not used for tuning; the test split is the one we report. Figures are errors in the reviewed set at the chosen capacity.</p>
-        <div class="qa-tablewrap"><table><thead><tr><th>Split</th><th class="num">Runs</th><th class="num">Errors</th><th class="num">Risk-based</th><th class="num">Random</th></tr></thead><tbody data-draw="splits"></tbody></table></div>
+        <h3>Reading the numbers</h3>
+        <p class="qa-desc">What the counts on this page refer to.</p>
+        <dl class="qa-defs compact" data-draw="numbers"></dl>
       </div>
     </div>
-
-    <div class="qa-card">
-      <h3>Reading the numbers</h3>
-      <p class="qa-desc">What the counts on this page refer to.</p>
-      <dl class="qa-defs" data-draw="numbers"></dl>
-    </div>
   </section>
 
-  <!-- ===================== Strategy comparison ===================== -->
-  <section class="qa-page" data-panel="strategies" hidden>
+  <!-- ===================== Incidents ===================== -->
+  <section class="qa-page" data-panel="incidents" hidden>
     <header class="qa-head">
-      <p class="qa-eyebrow">Results</p>
-      <h2 class="qa-h1">Strategy comparison</h2>
-      <p class="qa-sub">At review capacity K a reviewer sees K% of the runs. Random sampling picks them at random; risk-based review takes the highest risk scores first, with ties broken at random. The reviewer is assumed to catch every error they see, so the comparison is which errors land in the reviewed set.</p>
-    </header>
-    <div class="qa-card">
-      <h3>Errors in the reviewed set, by group</h3>
-      <p class="qa-desc">How many errors each strategy puts in front of the reviewer, split by kind of error. "Share, risk" is the risk-based count divided by the number of errors in the group. The random figure is an average over 500 draws, with the middle 90% in brackets.</p>
-      <div class="qa-tablewrap"><table><thead><tr><th>Group</th><th class="num">Errors</th><th class="num">Risk-based</th><th class="num">Random (90% range)</th><th class="num">Share, risk</th></tr></thead><tbody data-draw="groups"></tbody></table></div>
-      <p class="qa-note">In the error-type and family rows an error with two modes counts once, under its mode with the highest RPN; the high-impact and client priority rows count it if any of its modes qualifies. Error type, family and client priority modes are defined under Method &amp; definitions.</p>
-    </div>
-    <div class="qa-card">
-      <h3>Severity captured</h3>
-      <p class="qa-desc">Not every error is equally costly. This chart weights each error by a severity score and shows the share of the total severity that lands in the reviewed set.</p>
-      <div class="qa-chart" data-draw="severity"></div><p class="qa-chart-summary"></p>
-      <p class="qa-note">Severity is a placeholder score (the mode's severity in the test suite plus log10 of 1 + the dollar error), so read this chart as a ranking, not an amount.</p>
-    </div>
-  </section>
-
-  <!-- ===================== Checks ===================== -->
-  <section class="qa-page" data-panel="checks" hidden>
-    <header class="qa-head">
-      <p class="qa-eyebrow">Results</p>
-      <h2 class="qa-h1">Checks</h2>
-      <p class="qa-sub"><b data-draw="val" data-v="pipeline.checks.total">—</b> deterministic checks score every run. Each failure mode was forced on <b data-draw="val" data-v="pipeline.stress.runs_per_mode">—</b> runs in a stress set to see whether a check can see it; precision and false alarms come from the realistic test split.</p>
-    </header>
-    <div class="qa-card">
-      <h3>Can the checks see each failure mode?</h3>
-      <p class="qa-desc">Stress set, test split. Each bar is the share of the forced runs that the mode's own check flags. The dashed line marks 90%. Orange bars are below it. "Any" in the label counts runs flagged by at least one check.</p>
-      <div class="qa-chart" data-draw="stress"></div><p class="qa-chart-summary"></p>
-    </div>
-    <div class="qa-card">
-      <h3>Recall by wording of the error</h3>
-      <p class="qa-desc">For the failure modes whose error text comes from wording pools, how often the check catches each style of wording (stress set).</p>
-      <div class="qa-tablewrap"><table><thead><tr><th>Mode</th><th class="num">Direct</th><th class="num">Hedged</th><th class="num">Implicit</th></tr></thead><tbody data-draw="styles"></tbody></table></div>
-      <p class="qa-note">Direct is explicit wording a reviewer would flag at once; hedged is softened, conditional or attributed wording; implicit makes the point without the obvious trigger words.</p>
-    </div>
-    <div class="qa-card">
-      <h3>Each check: what it flags and how it performs</h3>
-      <p class="qa-desc">Definition and diagnostics for every check, grouped by failure-mode family (realistic test split).</p>
-      <div class="qa-tablewrap scroll"><table><thead><tr><th>Check</th><th>Flags a run when…</th><th>Mode</th><th>Role</th><th class="num">Weight</th><th class="num">Fires</th><th class="num">Mode runs</th><th class="num">Precision</th><th class="num">Recall</th></tr></thead><tbody data-draw="diag"></tbody></table></div>
-      <p class="qa-note">Primary checks target one failure mode; precision and recall are against runs with that mode. Supporting checks are weaker signals; theirs are against runs with any error. Weight is the mode's severity in the test suite (1 for a supporting check). "—" means no run to measure on.</p>
-      <p class="qa-note" data-draw="decoys"></p>
-    </div>
-  </section>
-
-  <!-- ===================== Snowball ===================== -->
-  <section class="qa-page" data-panel="snowball" hidden>
-    <header class="qa-head">
-      <p class="qa-eyebrow">Results</p>
-      <h2 class="qa-h1">Snowball incidents</h2>
+      <p class="qa-eyebrow">Evaluation (synthetic)</p>
+      <h2 class="qa-h1">Incidents</h2>
       <p class="qa-sub">A stale holdings snapshot is one root cause behind many wrong answers. Our runs contain <b data-draw="nIncidents">—</b> such incidents, each lasting about <b data-draw="val" data-v="pipeline.injection.incident_hours">—</b> hours. Review here is daily: K is a share of that day's runs, and the root cause counts as found when <b data-draw="val" data-v="pipeline.root_cause_reviews">—</b> affected answers have been reviewed (our assumption).</p>
+      <div class="qa-head-controls"><label class="qa-inline">Review capacity <select data-k data-draw="kopts"></select></label></div>
     </header>
+    <p class="qa-synth">Synthetic data. These numbers come from runs and errors we generated ourselves, so they show that the pipeline works end to end and are best read as an upper bound, not a forecast for LPL.</p>
     <div class="qa-card">
       <h3>Affected answers through the incident</h3>
       <p class="qa-desc">Each dot is one answer affected by the incident, placed at the minute it was sent. Height is the chance it is reviewed at the chosen capacity: blue for risk-based review, grey for random. The earlier an affected answer is reviewed, the fewer wrong answers reach advisors.</p>
@@ -166,25 +281,26 @@
       <div class="qa-tablewrap scroll"><table><thead><tr><th>Incident</th><th>Split</th><th class="num">Answers</th><th class="num">Households</th><th>K</th><th>Strategy</th><th class="num">Reviewed</th><th class="num">Found</th><th class="num">Minutes to first</th><th class="num">Reached before</th><th class="num">Root cause</th></tr></thead><tbody data-draw="snowTable"></tbody></table></div>
       <p class="qa-note">Reviewed: affected answers in the day's reviewed set. Found: share of simulated days on which at least one affected answer is reviewed. Minutes to first: time from the first affected answer to the first reviewed one. Reached before: affected answers sent before that. Root cause: share of days with enough reviewed answers to identify it.</p>
     </div>
-  </section>
-
-  <!-- ===================== Quality over time ===================== -->
-  <section class="qa-page" data-panel="quality" hidden>
-    <header class="qa-head">
-      <p class="qa-eyebrow">Results</p>
-      <h2 class="qa-h1">Quality over time</h2>
-      <p class="qa-sub" data-draw="qualityLede"></p>
-    </header>
     <div class="qa-card">
-      <h3>Share of runs with an error, each day</h3>
-      <p class="qa-desc">Needs the hidden labels, so it is available here but not in production. Orange dots mark the days with a stale-snapshot incident.</p>
+      <h3>Did the daily monitor catch them?</h3>
+      <p class="qa-desc">The daily share of runs with an error (from the hidden labels), and the label-free monitor from the console, over all <span data-draw="qualityDays">—</span> days. Orange dots mark incident days.</p>
       <div class="qa-chart" data-draw="daily"></div><p class="qa-chart-summary"></p>
-    </div>
-    <div class="qa-card">
-      <h3>A monitor that needs no labels: share of runs flagged</h3>
-      <p class="qa-desc">The share of each day's runs that at least one check flags. This can be measured in production. A day above the dashed limit raises an alert.</p>
       <div class="qa-chart" data-draw="flagged"></div><p class="qa-chart-summary"></p>
       <p class="qa-note" data-draw="monitor"></p>
+    </div>
+  </section>
+
+  <!-- ===================== Recommendations ===================== -->
+  <section class="qa-page" data-panel="recommendations" hidden>
+    <header class="qa-head">
+      <p class="qa-eyebrow">Reference</p>
+      <h2 class="qa-h1">Recommendations</h2>
+      <p class="qa-sub">What we suggest LPL takes from this work.</p>
+    </header>
+    <div class="qa-recs">
+      <div class="qa-rec"><span class="qa-take-n">1</span><div><h3>Instrument before you inspect</h3><p>The QA layer can only check what the assistant records, so logging decisions come first. Turn on content capture and record the agent's reading of each question, the client and advisor involved, and the full tool inputs and outputs. Keep only what the priority failure modes need, and protect it with access limits, masking and a set retention period agreed with compliance.</p></div></div>
+      <div class="qa-rec"><span class="qa-take-n">2</span><div><h3>Automate the rules, keep people for judgement</h3><p>Most of LPL's test suite can be checked by deterministic rules on the trace: numbers that must add up, data that must match a second source, scopes and entitlements that must be respected. Risks that live in wording, such as implicit advice or hedged claims, still need a language-model judge or a human reviewer.</p></div></div>
+      <div class="qa-rec"><span class="qa-take-n">3</span><div><h3>Decide how much client data monitoring may see</h3><p>More logged data means more of the test suite can be checked, but also more privacy and retention risk. Without the conversation text, only checks on data freshness, calculations and entitlements remain. Choose the minimum that covers the failure modes LPL cares most about.</p></div></div>
     </div>
   </section>
 
@@ -202,12 +318,12 @@
     </div>
   </section>
 
-  <!-- ===================== How we built it ===================== -->
+  <!-- ===================== How we built the test data ===================== -->
   <section class="qa-page" data-panel="built" hidden>
     <header class="qa-head">
       <p class="qa-eyebrow">Reference</p>
-      <h2 class="qa-h1">How we built it</h2>
-      <p class="qa-sub">How the runs, the errors and the checks behind every number were made. Each box is one stage, grouped by colour. Read the groups from top to bottom.</p>
+      <h2 class="qa-h1">How we built the test data</h2>
+      <p class="qa-sub">No real agent traces were available, so we built a synthetic world, ran a correct agent in it, and injected known errors to test the QA layer against. Each box is one stage, grouped by colour; read the groups from top to bottom.</p>
     </header>
     <div class="qa-card">
       <h3>The pipeline</h3>
@@ -228,18 +344,23 @@
       <p>Deterministic code resolves the question, calls the tools and answers from their outputs, following the workbook's pass criteria (for example, a fund priced from an estimate says so). Clean runs carry benign variation that should not be flagged: rounding, retried and reordered calls, and <i>decoys</i>, wording that looks like an error but is not (neutral tax language, other ways of stating an estimate or a disclosure).</p>
       <h4>5. Error injection and hidden labels <code>inject/</code> <code>pipeline/calibrate.py</code></h4>
       <p>Each failure mode has an exposure rule (which questions it can affect) and a placeholder rate set by the workbook's likelihood score, all multiplied by one scale, <code>rate_scale</code>. The base case is <b data-draw="val" data-v="pipeline.injection.target_error_share" data-f="pct">—</b> of runs with an error, chosen from the team's review of published error rates for AI agents on narrow tasks. <code>pipeline.calibrate</code> finds the scale that gives it (<b data-draw="val" data-v="pipeline.injection.rate_scale">—</b>), and <span data-draw="sensScales">—</span> give the sensitivity runs. Errors vary in size, can touch only part of a portfolio, and their text comes from fixed pools of direct, hedged and implicit wording. The injector reruns the same agent with a fault switched on, so the trace stays consistent, and writes a hidden label: which modes, a severity, and whether each error took effect.</p>
-      <h4>The stress set <code>pipeline/stress.py</code></h4>
-      <p>At <b data-draw="val" data-v="pipeline.injection.target_error_share" data-f="pct">—</b> prevalence a rare mode has only a handful of runs, so per-mode recall comes from a separate set: for each mode and split, <b data-draw="val" data-v="pipeline.stress.runs_per_mode">—</b> questions the mode applies to, with the mode forced (<b data-draw="val" data-v="pipeline.stress.runs_per_split" data-f="int">—</b> runs per split). Every stress run has an error, so it gives recall only, never precision or lift.</p>
       <h4>6. OpenTelemetry trace <code>otel/</code> <code>store/</code></h4>
       <p>Each run is written as an OpenTelemetry trace, as an instrumented agent would emit it: an agent span, a model span and one span per tool call, with the prompt, tool arguments and results recorded (GenAI semantic conventions v0.1.0).</p>
       <h4>7. QA view <code>qa/view.py</code></h4>
       <p>The QA layer reads only the trace and derives a <b data-draw="val" data-v="pipeline.world.trace_fields">—</b>-field view in <b data-draw="val" data-v="pipeline.world.trace_groups">—</b> groups: the run, intent and scope, tool calls, data per holding, data per run, the calculation and the answer.</p>
       <h4>8. Checks <code>checks/</code></h4>
-      <p><b data-draw="val" data-v="pipeline.checks.total">—</b> deterministic checks read the view, the raw tool results and the CRM directory: <b data-draw="val" data-v="pipeline.checks.primary">—</b> primary checks, one per failure mode, and <b data-draw="val" data-v="pipeline.checks.supporting">—</b> supporting signals. Most test a rule any correct answer must obey (arithmetic, reconciliation, freshness, grounding, entitlements); the disclosure and claim checks accept any wording but work on words. <button class="qa-link" type="button" data-goto="checks">Each check's definition</button></p>
+      <p><b data-draw="val" data-v="pipeline.checks.total">—</b> deterministic checks read the view, the raw tool results and the CRM directory: <b data-draw="val" data-v="pipeline.checks.primary">—</b> primary checks, one per failure mode, and <b data-draw="val" data-v="pipeline.checks.supporting">—</b> supporting signals. Most test a rule any correct answer must obey (arithmetic, reconciliation, freshness, grounding, entitlements); the disclosure and claim checks accept any wording but work on words. <button class="qa-link" type="button" data-goto="design">Each check's definition</button></p>
       <h4>9. Risk score <code>scoring/weighted.py</code></h4>
       <p>The sum, over the checks that fire, of the client test suite's severity for the mode each check targets (1 for a supporting check). The weights are not tuned on our data: we wrote the errors, so tuning on them would be circular.</p>
       <h4>10. Review at K <code>eval/evaluate.py</code></h4>
       <p>At review capacity K the reviewed set is a random K% of the runs or the K% with the highest risk scores, ties broken at random. The reviewer is assumed to catch every error they see. Households are split <span data-draw="splitShares">—</span> into train, validation and test, and dates into blocks with test last; checks were tuned on train, and the results shown are on the test split.</p>
+      <h4>The stress set <code>pipeline/stress.py</code></h4>
+      <p>At <b data-draw="val" data-v="pipeline.injection.target_error_share" data-f="pct">—</b> prevalence a rare mode has only a handful of runs, so per-mode recall comes from a separate set: for each mode and split, <b data-draw="val" data-v="pipeline.stress.runs_per_mode">—</b> questions the mode applies to, with the mode forced (<b data-draw="val" data-v="pipeline.stress.runs_per_split" data-f="int">—</b> runs per split). Every stress run has an error, so it gives recall only, never precision or lift.</p>
+    </div>
+    <div class="qa-card">
+      <h3>Worked example: one run as we generated it</h3>
+      <p class="qa-desc">The same run shown under What we log, from the generator's side: the synthetic household it is about, the question, and the hidden label recording the error we injected. The QA layer never sees the label. <button class="qa-link" type="button" data-goto="telemetry">See it as the QA layer sees it</button></p>
+      <div data-draw="exampleGen"></div>
     </div>
   </section>
 
@@ -300,13 +421,13 @@
       <h3>Limitations</h3>
       <ul class="qa-steps">
         <li><b>We wrote both the errors and the checks.</b> The wording pools and the claim patterns share an author, so the results are closer to an upper bound than a neutral measurement.</li>
-        <li><b>The checks work on words.</b> The disclosure and claim checks accept any wording but still read words, so implicit advice and hedged or implicit tax and safety claims are often missed (see Checks). A language-model judge would be the next layer; it is not built.</li>
+        <li><b>The checks work on words.</b> The disclosure and claim checks accept any wording but still read words, so implicit advice and hedged or implicit tax and safety claims are often missed (see Coverage and gaps). A language-model judge would be the next layer; it is not built.</li>
         <li><b>Placeholders.</b> How errors split across modes is the workbook's likelihood score times one scale, not a measured rate, and the severity score is a placeholder formula.</li>
         <li><b>The base case is not LPL data.</b> The <span data-draw="val" data-v="pipeline.injection.target_error_share" data-f="pct">—</span> error rate rests on published error rates for AI agents on narrow tasks; no source measures this setting. That is why <span data-draw="prevOthers">—</span> are shown too.</li>
         <li><b>Small per-mode counts.</b> On the realistic test split some modes have no runs at all (<span data-draw="zeroModes">—</span>), so per-mode recall comes from the stress set.</li>
         <li><b>Some modes look alike in the trace.</b> When the agent does the arithmetic itself, the trace shows only that the total does not add up, not why; and when two modes interact, the run keeps both labels even if one had no effect.</li>
         <li><b>No real reviewers and no drift.</b> The reviewer is assumed to catch everything reviewed, and the synthetic data does not drift over time.</li>
-        <li><b>The monitor is a sketch.</b> The label-free monitor under Quality over time was evaluated on only <span data-draw="monitorIncidents">—</span> incident days, too few to call it calibrated.</li>
+        <li><b>The monitor is a sketch.</b> The label-free monitor on the console and the Incidents page was evaluated on only <span data-draw="monitorIncidents">—</span> incident days, too few to call it calibrated.</li>
       </ul>
     </div>
   </section>
@@ -314,7 +435,7 @@
   </main>
 </div>
 <script src="lib/d3.min.js"></script>
-<script src="js/dash-shim.js" data-datasets="meta capture scores sensitivity checks register snowball quality"></script>
+<script src="js/dash-shim.js" data-datasets="meta capture scores sensitivity checks register snowball quality console example"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

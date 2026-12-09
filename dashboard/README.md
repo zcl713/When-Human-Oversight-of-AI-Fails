@@ -22,23 +22,27 @@ the other data files, and the K selector's options come from `meta.capacities`.
 
 ## Sections (sidebar)
 
+The dashboard presents the design of the QA and telemetry layer (decisions.md, 2026-12-09); the
+risk-based vs random results are kept as a supporting evaluation on synthetic data.
+
 | Section | Shows |
 |---|---|
-| Summary | Verdict; errors in the reviewed set at K = 5% and 10%; risk-score separation; results by error prevalence (5/10/20%); all three splits; the effective-error result; an about block at the top and a "Reading the numbers" card at the bottom |
-| Strategy comparison | Per group (error type, family, high-impact, client priority modes) at the chosen K, and severity captured |
-| Checks | Per-mode recall on the stress set, recall by wording, and one table of every check: its definition (docstring), mode, role, weight, fires, precision and recall; false alarms on clean runs |
-| Snowball | The four stale-snapshot incidents in our runs: who gets reviewed, how fast, how many answers go out first |
-| Quality over time | Daily error share over 180 days and a label-free monitor on the flagged share |
-| Failure-mode register | The 31 modes with RPN, check, run counts and stress recall |
-| How we built it | The pipeline as a diagram (stage, one line, module) and a short section per stage |
-| Method & definitions | The experiment, a glossary and the caveats |
+| Summary | The layer as a flow (run, trace, QA view, checks, risk score, queue and monitor) and six takeaways |
+| What we log | The trace's spans (from the worked example), what to log beyond the defaults, the 39-field QA view with example values, what monitoring needs from client data (checks left at each logging level), and the worked D2 example |
+| From the test suite to checks | How checks were derived, and every check with its mode, role, general rule vs fitted to our test errors, data needed and weight |
+| Coverage and gaps | Wording-based modes that need a judge or a human; stress-set recall per mode, recall by wording, per-check diagnostics, false alarms |
+| QA console (prototype) | An operator view of the test period: key figures, daily flagged share against the alert limit, top checks, flagged runs ranked by risk score with filters, and a run detail (question, answer, checks fired, tool calls). No hidden labels |
+| Does prioritising work? | Risk-based vs random review at K = 5% and 10%, risk-score separation, prevalence sensitivity |
+| Incidents | The stale-snapshot incidents and how the daily monitor did on them |
+| Recommendations | Three statements for LPL |
+| Failure-mode register, How we built the test data, Method & definitions | Reference; the test-data page shows the worked example from the generator's side |
 
 ## Files
 
 | Path | Role |
 |---|---|
 | `index.html`, `styles.css`, `js/app.js` | The page and its charts; `js/dash-shim.js` loads the data files |
-| `data/*.json` | `meta` (with the `pipeline` facts), `capture`, `scores`, `sensitivity`, `checks` (with check definitions), `register`, `snowball`, `quality`; generated |
+| `data/*.json` | `meta` (with the `pipeline` facts), `capture`, `scores`, `sensitivity`, `checks` (with check definitions, `fitted` and `data_level`), `register`, `snowball`, `quality`, `console` (flagged test runs for the console), `example` (the worked D2 run); generated |
 | `tools/build_dashboard_data.py` | Regenerates the data from `data/synthetic/` (under a minute) |
 
 ## Regenerate

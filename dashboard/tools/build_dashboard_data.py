@@ -66,6 +66,24 @@ T1_TYPE = "Planning"  # the team-added wrong-tool mode starts in planning
 ERROR_TYPE["T1"] = T1_TYPE
 
 
+# Checks still tied to how we made our errors (docs/decisions.md 2026-12-07, open_questions.md):
+# the claim checks for O2, O3, O5, S3 and S4, and the C3 and C7 checks. Every other check tests a
+# rule any correct answer must obey.
+FITTED = {"advice", "forward_looking", "tax_advice", "note_injection", "news_injection",
+          "cash_flow_counted", "percent_scale"}  # fmt: skip
+# The most sensitive data each check reads, from reading the check code (src/advisor_qa/checks/):
+# 0 operational metadata only, 1 portfolio data, 2 client directory (names, entitlements),
+# 3 conversation text (the advisor's question or the answer).
+DATA_LEVELS = ["Operational metadata", "Portfolio data", "Client directory", "Conversation text"]
+PORTFOLIO_ONLY = [
+    "stale_fund_nav", "implausible_move", "stale_snapshot", "foreign_home_close",
+    "price_source", "mixed_timestamps", "base_reconciliation", "llm_calculation",
+]  # fmt: skip
+DATA_LEVEL = {"calc_tool_mismatch": 0, **dict.fromkeys(PORTFOLIO_ONLY, 1), "unassigned_access": 2}
+# every other check: 3
+CONSOLE_SPLIT = "test"
+
+
 def tier(rpn: int) -> str:
     for name, low in TIER_THRESHOLDS.items():
         if rpn >= low:
@@ -546,6 +564,129 @@ def quality(dfs: dict[str, pd.DataFrame]) -> dict:
     }
 
 
+def _short(v: object, n: int = 160) -> str:
+    s = v if isinstance(v, str) else json.dumps(v, default=str)
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def console(df: pd.DataFrame) -> tuple[dict, dict]:
+    """The prototype console's runs (every flagged run of the console split, with what a reviewer
+    would open: question, answer, tool calls, checks fired; no hidden labels) and one worked
+    example run (a D2 run caught by its own check) shown from both sides: as generated, with its
+    household and hidden label, and as the QA layer sees it (spans, view, checks)."""
+    from advisor_qa.pipeline.params import load_pipeline_config
+    from advisor_qa.qa.view import derive_view, prompt_and_answer, tool_spans
+    from advisor_qa.schema.trace import schema_fields
+    from advisor_qa.store.labels import read_labels
+    from advisor_qa.store.runs import read_runs
+
+    params = load_pipeline_config()[1]
+    by_run = df.set_index("run")
+    is_d2 = df.modes.map(lambda m: m == ["D2"])
+    caught = df.fired.map(lambda f: "unreported_account_gap" in f)
+    pick = set(df[is_d2 & caught].run)
+    example_id = None  # the first D2 run on a first turn with a whole account missing from the feed
+    runs, example = [], {}
+    for tr in read_runs(RUNS, CONSOLE_SPLIT):
+        v = derive_view(tr, params)
+        r = by_run.loc[v.run_id]
+        whole_account_missing = set(v.accounts_in_crm) - set(v.accounts_in_feed)
+        if example_id is None and v.run_id in pick and v.conversation_turn == 1:
+            example_id = v.run_id if whole_account_missing else None
+        if r.score <= 0 and v.run_id != example_id:
+            continue
+        prompt, answer = prompt_and_answer(tr)
+        tools = [
+            {"name": t.name, "ok": t.ok, "error": t.error_type, "ms": round(t.duration_ms)}
+            for t in tool_spans(tr)
+        ]
+        base = {
+            "run": v.run_id,
+            "day": r.day,
+            "time": v.timestamp.strftime("%H:%M"),
+            "score": float(r.score),
+            "fired": r.fired,
+            "prompt": prompt,
+            "answer": answer,
+        }
+        if r.score > 0:
+            runs.append({**base, "household": v.household_id, "tools": tools})
+        if v.run_id == example_id:
+            example = {
+                **base,
+                "household": _household(v.household_id),
+                "label": _label(read_labels(RUNS, CONSOLE_SPLIT)[v.run_id]),
+                "accounts_in_crm": v.accounts_in_crm,
+                "accounts_in_feed": v.accounts_in_feed,
+                "spans": _spans(tr),
+                "fields": _fields(v.model_dump(mode="json"), schema_fields()),
+            }
+    flagged = ("score", lambda s: int((s > 0).sum()))
+    days = df.groupby("day").agg(runs=("run", "count"), flagged=flagged)
+    meta = {
+        "split": CONSOLE_SPLIT,
+        "runs": len(df),
+        "flagged": int((df.score > 0).sum()),
+        "days": [{"day": d, **{k: int(x) for k, x in row.items()}} for d, row in days.iterrows()],
+        "fires": dict(Counter(k for f in df.fired for k in f).most_common()),
+    }
+    runs.sort(key=lambda x: (-x["score"], x["day"], x["time"]))
+    return {"meta": meta, "runs": runs}, example
+
+
+def _spans(tr) -> list[dict]:
+    """Every span of a trace in start order, with its attributes (long values shortened)."""
+    out = []
+    for s in sorted(tr.spans(), key=lambda s: int(s.startTimeUnixNano)):
+        attrs = [{"key": kv.key, "value": _short(kv.value.py())} for kv in s.attributes]
+        out.append(
+            {
+                "name": s.name,
+                "parent": s.parentSpanId is not None,
+                "ms": round(s.duration_ms),
+                "ok": s.status.code != 2,  # STATUS_ERROR
+                "attributes": attrs,
+            }
+        )
+    return out
+
+
+def _fields(view: dict, specs: list) -> list[dict]:
+    """The QA view's fields with the example's value (for list fields, the first entry's)."""
+    first = {lst: (view.get(lst) or [{}])[0] for lst in ("tool_calls", "holdings")}
+    out = []
+    for f in specs:
+        item = next((it for it in first.values() if f.name in it), None)
+        value = item.get(f.name) if item is not None else view.get(f.name)
+        out.append(
+            {"group": f.group, "name": f.name, "source": f.source.value, "value": _short(value, 90)}
+        )
+    return out
+
+
+def _household(hh_id: str) -> dict:
+    hh = pd.read_csv(REPO / "data/synthetic/households/households.csv").set_index("household_id")
+    acc = pd.read_csv(REPO / "data/synthetic/households/accounts.csv")
+    h = hh.loc[hh_id]
+    cols = ["type", "in_crm", "held_away"]
+    return {
+        "id": hh_id,
+        "advisor": h.advisor_id,
+        "age": int(h.age),
+        "total_value": float(h.total_value),
+        "accounts": acc[acc.household_id == hh_id][cols].to_dict("records"),
+    }
+
+
+def _label(lb) -> dict:
+    return {
+        "error_present": lb.error_present,
+        "modes": [m.value for m in lb.error_type],
+        "severity": round(float(lb.severity), 2),
+        "effective": {k.value: x for k, x in (lb.effective or {}).items()},
+    }
+
+
 def main(out: Path) -> None:
     from advisor_qa.scoring.weighted import WeightedSum
 
@@ -584,6 +725,12 @@ def main(out: Path) -> None:
         "snowball": snowball(dfs, rng),
         "quality": quality(dfs),
     }
+    log.info("exporting the console runs and the worked example")
+    files["console"], files["example"] = console(dfs[CONSOLE_SPLIT])
+    for d in files["checks"]["diagnostics"]:
+        d["fitted"] = d["check"] in FITTED
+        d["data_level"] = DATA_LEVEL.get(d["check"], 3)
+    meta["data_levels"] = DATA_LEVELS
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob("*.json"):
         old.unlink()

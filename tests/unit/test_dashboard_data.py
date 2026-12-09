@@ -104,3 +104,29 @@ def test_pipeline_facts_agree_with_the_data() -> None:
     assert eff["runs_with_error"] == meta["errors"]["test"]
     for k, c in eff["capacities"].items():
         assert int(k) in meta["capacities"] and c["errors_caught"] <= eff["runs_with_error"]
+
+
+def test_console_shows_flagged_runs_without_labels() -> None:
+    c, checks = load("console"), {d["check"] for d in load("checks")["diagnostics"]}
+    assert c["meta"]["flagged"] == len(c["runs"]) > 0
+    assert sum(d["runs"] for d in c["meta"]["days"]) == c["meta"]["runs"]
+    for r in c["runs"]:
+        assert r["score"] > 0 and r["fired"] and set(r["fired"]) <= checks
+        assert not {"err", "modes", "error_present", "label", "severity"} & set(r)
+    scores = [r["score"] for r in c["runs"]]
+    assert scores == sorted(scores, reverse=True)
+
+
+def test_worked_example_is_a_caught_whole_account_gap() -> None:
+    e = load("example")
+    assert e["label"]["modes"] == ["D2"] and e["label"]["error_present"]
+    assert "unreported_account_gap" in e["fired"]
+    assert set(e["accounts_in_crm"]) - set(e["accounts_in_feed"])
+    assert e["spans"][0]["parent"] is False
+    assert len(e["fields"]) == load("meta")["pipeline"]["world"]["trace_fields"]
+
+
+def test_every_check_has_a_kind_and_a_data_level() -> None:
+    d = load("checks")["diagnostics"]
+    assert all(isinstance(x["fitted"], bool) and x["data_level"] in (0, 1, 2, 3) for x in d)
+    assert sum(x["fitted"] for x in d) == len(builder().FITTED)

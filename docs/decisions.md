@@ -836,3 +836,23 @@ decimals).
   and clipped legends). The risk-score histogram uses a linear axis with cut-off bars labelled by
   count instead of the symlog axis. The stress chart colours only the modes below 90% recall.
 - No data or builder change: the data files are unchanged.
+
+
+## 2026-12-09: the dashboard presents the layer's design, with a prototype console
+- **Why.** On synthetic data the risk-based vs random numbers mostly measure our own errors and
+  checks, so the final deliverable leads with what LPL can reuse: what to log, how LPL's test
+  suite became checks, where automated checks fall short, and a prototype console. The
+  experiment and the pipeline are unchanged; only the dashboard and its data builder changed.
+- **Structure.** Summary (layer flow and six takeaways); The QA layer (What we log, From the test
+  suite to checks, Coverage and gaps); Prototype (QA console); Evaluation, synthetic (Does
+  prioritising work?, Incidents); Reference (Recommendations, register, How we built the test
+  data, Method & definitions). Text-only branding, no LPL logo or colours.
+- **Console.** Flagged runs of the test split, ranked by risk score, with the checks that fired and
+  the run's question, answer and tool calls; no hidden labels. "In queue" marks the top K% of runs
+  by score (ties by date and time). The trend uses the train-only alert limit.
+- **New builder exports (read-only, no random draws, other files unchanged).** `console.json`,
+  `example.json` (the first first-turn D2 test run with a whole account missing from the feed,
+  caught by `unreported_account_gap`), and per check `fitted` (the claim checks for O2, O3, O5,
+  S3, S4 plus `cash_flow_counted` and `percent_scale`, from the 2026-12-07 entries) and
+  `data_level` (the most sensitive data the check reads, by reading the check code: 1 check
+  needs only metadata, 10 run without conversation text, 28 need it).
