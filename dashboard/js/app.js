@@ -95,13 +95,14 @@ dash.draw('hist', (el) => {
   });
   svg.append('text').attr('x', m.l + 8).attr('y', m.t + 10).attr('font-size', 11).attr('fill', colorRisk).text('■ errors');
   svg.append('text').attr('x', m.l + 66).attr('y', m.t + 10).attr('font-size', 11).attr('fill', 'currentColor').attr('opacity', 0.7).text('■ clean runs (grey)');
-  setSummary(el, 'Most clean runs score 0; errors are spread over higher scores. Square-root-like scale.');
+  const zero = s.scores.indexOf(0), nClean = d3.sum(s.clean), nErr = d3.sum(s.errors);
+  setSummary(el, `${intf(zero < 0 ? 0 : s.clean[zero])} of ${intf(nClean)} clean runs score 0; ${intf(nErr - (zero < 0 ? 0 : s.errors[zero]))} of ${intf(nErr)} errors score above 0. The count axis is symlog (linear near 0, logarithmic above), so small bars stay visible.`);
 });
 dash.draw('sens', (el) => {
   const s = rows('sensitivity'); if (!s) return failed('sensitivity') ? fail(el) : null;
   const K = state.k + '%', items = []; s.forEach((r) => { items.push({label: `${r.prevalence} errors, risk`, value: r[K].risk / r.errors, text: `${r[K].risk} of ${r.errors}`});
     items.push({label: `${r.prevalence} errors, random`, value: r[K].random / r.errors, text: `${r[K].random} of ${r.errors}`, color: colorRand}); });
-  barChart(el, items, {label: 'Share of errors in the reviewed set at 10% capacity, by error prevalence', max: 1});
+  barChart(el, items, {label: `Share of errors in the reviewed set at ${state.k}% capacity, by error prevalence`, max: 1});
   setSummary(el, `At ${state.k}% capacity: ` + s.map((r) => `${r.prevalence} prevalence, risk ${r[K].risk} of ${r.errors}, random ${r[K].random}`).join('; ') + '.');
 });
 dash.draw('splits', (el) => {
@@ -169,7 +170,8 @@ dash.draw('snow', (el) => {
     inc.points.forEach((p) => svg.append('circle').attr('cx', x(p.t)).attr('cy', y(p[f][state.k])).attr('r', 5).attr('fill', col).attr('opacity', 0.8));
     svg.append('text').attr('x', m.l + 8 + j * 110).attr('y', m.t + 12).attr('font-size', 11).attr('fill', col).text('● ' + ['risk-based', 'random'][j]);
   });
-  setSummary(el, `Incident ${inc.incident}: every one of ${inc.answers} affected answers is flagged by a check (${inc.flagged}), so risk-based review reaches the incident quickly.`);
+  const o = inc.outcomes[state.k], all = inc.flagged === inc.answers;
+  setSummary(el, `Incident ${inc.incident}: ${inc.flagged} of ${inc.answers} affected answers are flagged by at least one check${all ? ' (all of them)' : ''}. At K=${state.k}%, risk-based review reviews ${n1(o.risk.reviewed)} of them on average and random review ${n1(o.random.reviewed)}.`);
 });
 dash.draw('snowTable', (el) => {
   const s = rows('snowball'); if (!s) return;
