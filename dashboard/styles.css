@@ -67,12 +67,20 @@ select { background: var(--paper); border: 1px solid #C8CDD5; border-radius: 6px
 .qa-about h3 { margin: 2px 0 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .qa-about p { margin: 0; font-size: 14.5px; line-height: 1.6; max-width: 105ch; }
 
-.qa-verdict { margin: 4px 0 0; max-width: 80ch; font: 400 21px/1.45 var(--serif); text-wrap: pretty; }
 .qa-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
 .qa-kpi { padding: 16px 18px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .qa-kpi + .qa-kpi { border-left: 1px solid var(--rule); }
 .qa-kpi-label { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
 .qa-kpi-value { font: 400 34px/1.15 var(--serif); font-variant-numeric: tabular-nums; }
+.qa-break { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 14px 18px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); }
+.qa-bn { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.qa-bn b { font: 400 32px/1 var(--serif); font-variant-numeric: tabular-nums; }
+.qa-bn span { display: block; font-size: 13px; font-weight: 600; }
+.qa-bn small { display: block; font-size: 12px; line-height: 1.35; color: var(--muted); max-width: 190px; }
+.qa-bn.is-accent b { color: var(--accent); }
+.qa-bn.sm b { font-size: 22px; min-width: 28px; }
+.qa-break-arrow { font-size: 20px; color: var(--faint); }
+.qa-break-split { display: flex; flex-direction: column; gap: 10px; padding-left: 14px; border-left: 2px solid var(--rule); }
 .qa-kpi.is-accent { background: var(--accent-soft); }
 .qa-kpi.is-accent .qa-kpi-value { color: var(--accent); }
 .qa-kpi-sub { font-size: 12px; line-height: 1.4; color: var(--muted); }
@@ -256,6 +264,9 @@ td.mode-head { font-weight: 600; background: var(--canvas); padding-top: 9px; }
   .qa-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .qa-kpi:nth-child(3) { border-left: 0; }
   .qa-kpi:nth-child(n+3) { border-top: 1px solid var(--rule); }
+  .qa-break { flex-direction: column; align-items: flex-start; }
+  .qa-break-arrow { transform: rotate(90deg); margin-left: 6px; }
+  .qa-break-split { border-left: 0; padding-left: 0; }
   .qa-defs { grid-template-columns: minmax(0, 1fr); }
   .qa-defs dt { padding-bottom: 0; }
   .qa-defs dd { border-top: 0; padding-top: 2px; }

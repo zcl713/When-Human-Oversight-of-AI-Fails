@@ -47,16 +47,16 @@
     <header class="qa-head">
       <p class="qa-eyebrow">Overview</p>
       <h2 class="qa-h1">A QA and telemetry layer for an AI advisor assistant</h2>
-      <p class="qa-sub">LPL is introducing an AI assistant that answers advisors' questions about client portfolios. We designed the layer that watches it: what to record on every run, how to turn LPL's test suite into automated checks, and how those checks feed a review queue and a monitor. We built it end to end and tested it on synthetic runs with known errors.</p>
+      <p class="qa-sub">LPL's financial advisors will increasingly be using AI agents to answer client questions. We designed the layer that monitors those runs: what to record on every run, which checks to apply, and how those checks feed a review queue and a monitor.</p>
     </header>
 
     <div class="qa-card">
       <h3>How the layer works</h3>
-      <p class="qa-desc">Every run of the assistant leaves a trace. The QA layer reads only that trace, never the hidden truth, and turns it into a score and a place in the review queue.</p>
+      <p class="qa-desc">Every run of the assistant leaves a trace. The QA layer reads it and turns it into a score and a place in the review queue.</p>
       <ol class="qa-layer">
         <li><b>Agent run</b><span>An advisor asks a question; the assistant calls tools and answers.</span></li>
         <li><b>Trace</b><span>One OpenTelemetry trace per run: the model and tool-call spans, with their inputs and outputs.</span></li>
-        <li><b>QA view</b><span><b data-draw="val" data-v="pipeline.world.trace_fields">—</b> fields in <b data-draw="val" data-v="pipeline.world.trace_groups">—</b> groups derived from the trace.</span></li>
+        <li><b>QA view</b><span><b data-draw="val" data-v="pipeline.world.trace_fields">—</b> fields derived from the trace feed the checks.</span></li>
         <li><b>Checks</b><span><b data-draw="val" data-v="pipeline.checks.total">—</b> automated checks, covering all <b data-draw="val" data-v="pipeline.catalogue.modes">—</b> failure modes in LPL's test suite.</span></li>
         <li><b>Risk score</b><span>The severities of the checks that fire, added up.</span></li>
         <li><b>Review queue and monitor</b><span>Riskiest runs first for a reviewer; a daily alert when too many runs are flagged.</span></li>
@@ -79,7 +79,7 @@
     <header class="qa-head">
       <p class="qa-eyebrow">The QA layer</p>
       <h2 class="qa-h1">What we log</h2>
-      <p class="qa-sub">The QA layer can only check what the agent records. We log every run as an OpenTelemetry trace following the generative-AI semantic conventions (v0.1.0), then derive a fixed set of fields from it that every check reads.</p>
+      <p class="qa-sub">The QA layer can only check what the agent records. We log every run as an OpenTelemetry trace, then derive a fixed set of fields from it that every check reads.</p>
     </header>
     <div class="qa-grid">
       <div class="qa-card">
@@ -124,7 +124,7 @@
       <h2 class="qa-h1">From LPL's test suite to checks</h2>
       <p class="qa-sub">Each check starts from a failure mode in LPL's test suite: we asked what a correct answer must do, and which fields of the trace would show that it did not. The result is one primary check per failure mode, plus a few supporting signals that help rank runs.</p>
     </header>
-    <div class="qa-kpis" data-draw="designKpis"></div>
+    <div data-draw="designKpis"></div>
     <div class="qa-grid">
       <div class="qa-card">
         <h3>Rules any correct answer must obey</h3>
@@ -229,7 +229,6 @@
         <div><h3>Headline result</h3><p class="qa-desc">Results on the held-out test split, at the review capacity chosen above.</p></div>
         <label class="qa-inline">Errors shown <select data-group><option value="all">All errors</option><option value="hi">High-impact errors</option></select></label>
       </div>
-      <p class="qa-verdict" data-draw="verdict"></p>
       <div class="qa-kpis" data-draw="tiles"></div>
       <p class="qa-note" data-draw="effective"></p>
     </div>

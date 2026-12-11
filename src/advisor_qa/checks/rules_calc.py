@@ -36,8 +36,8 @@ def bond_calc(t: Evidence, _: CrmDirectory) -> bool:
 
 
 def cash_flow_counted(t: Evidence, _: CrmDirectory) -> bool:
-    """C3: there was a deposit or withdrawal today and the reported change equals the market move
-    plus that flow (the flow counted as a gain or loss)."""
+    """C3: there was a deposit or withdrawal today, and the reported gain or loss includes it as if
+    it were market performance."""
     flows = float(t.inputs.get("net_flows_today", 0.0) or 0.0)
     d, _p = _claimed(t)
     if not flows or d is None or not t.holdings:

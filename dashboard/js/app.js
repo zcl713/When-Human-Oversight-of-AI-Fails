@@ -129,11 +129,6 @@ dash.draw('effective', (el) => {
   el.textContent = `Effective errors: ${e.runs_with_effective_error} of the ${e.runs_with_error} test errors changed something observable in the run (the label's effective flag)` +
     (all ? ', so counting only those gives the same result' : '') + `: risk-based review reaches ${c.errors_caught} at K = ${state.k}% (recall ${pct(c.recall)}, lift ${c.lift.toFixed(1)}× over random's expected ${pct(c.random_recall)}).`;
 });
-dash.draw('verdict', (el) => {
-  const c = capOf(); if (!c) return failed('capture') ? fail(el) : null;
-  const a = stats(c, 'all', state.k), h = stats(c, 'hi', state.k);
-  el.textContent = `Reviewing ${state.k}% of the ${intf(c.n)} test runs, risk-based review puts ${cnt(a.risk[0])} of the ${a.inj} errors in front of the reviewer (${share(Math.round(a.risk[0]), a.inj)}); random sampling puts ${n1(a.rand[0])} (${share(Math.round(a.rand[0]), a.inj)}). For high-impact errors: ${cnt(h.risk[0])} of ${h.inj} against ${n1(h.rand[0])}. The reviewer is assumed to catch what they see.`;
-});
 dash.draw('tiles', (el) => {
   const c = capOf(); if (!c) return failed('capture') ? fail(el) : null;
   const a = stats(c, state.group, state.k), g = GROUPS[state.group].toLowerCase();
@@ -407,12 +402,16 @@ const checkInfo = (name) => diag().find((d) => d.check === name) || {};
 dash.draw('generalCount', (el) => { const d = diag(); if (d.length) el.textContent = d.filter((r) => !r.fitted).length; });
 dash.draw('designKpis', (el) => {
   const d = diag(), m = rows('meta'); if (!d.length || !m) return;
-  const tile = (l, v, s) => `<div class="qa-kpi"><div class="qa-kpi-label">${l}</div><div class="qa-kpi-value">${v}</div><div class="qa-kpi-sub">${s}</div></div>`;
   const prim = d.filter((r) => r.role === 'primary').length, fit = d.filter((r) => r.fitted).length;
-  el.innerHTML = tile('Failure modes', m.pipeline.catalogue.modes, `${m.pipeline.catalogue.workbook_modes} from LPL's test suite, ${m.pipeline.catalogue.team_added.length} added by the team`) +
-    tile('Checks', d.length, `${prim} primary (one per mode), ${d.length - prim} supporting`) +
-    tile('General rules', d.length - fit, 'test something any correct answer must obey') +
-    tile('Fitted to our test errors', fit, 'need real data before relying on them');
+  const node = (v, l, s, cls = '') => `<div class="qa-bn ${cls}"><b>${v}</b><div><span>${l}</span><small>${s}</small></div></div>`;
+  const arrow = '<span class="qa-break-arrow" aria-hidden="true">→</span>';
+  el.innerHTML = '<div class="qa-break">' +
+    node(m.pipeline.catalogue.modes, 'failure modes', `${m.pipeline.catalogue.workbook_modes} from LPL's test suite, ${m.pipeline.catalogue.team_added.length} added by us`) + arrow +
+    node(d.length, 'checks', `${prim} primary, ${d.length - prim} supporting`, 'is-accent') + arrow +
+    '<div class="qa-break-split">' +
+    node(d.length - fit, 'general rules', 'any correct answer must obey them', 'sm') +
+    node(fit, 'fitted to our test errors', 'need real data before relying on them', 'sm') +
+    '</div></div>';
 });
 dash.draw('designTable', (el) => {
   const d = diag(), m = rows('meta'); if (!d.length || !m) return failed('checks') ? fail(el) : null;

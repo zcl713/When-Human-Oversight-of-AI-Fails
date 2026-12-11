@@ -19,7 +19,7 @@ from advisor_qa.checks.disclosure import account_gap, failures, price_conflict, 
 
 
 def stale_fund_nav(t: Evidence, _: CrmDirectory) -> bool:
-    """D1: a fund priced as of a previous day."""
+    """D1: a fund priced as of an earlier day."""
     return any(
         h.instrument_type in FUND_TYPES and h.price_as_of.date() < t.calc_as_of.date()
         for h in t.holdings
